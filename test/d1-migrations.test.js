@@ -833,14 +833,17 @@ test("CI Wrangler 配置保留收件箱 Durable Object 与管理员变量", () =
 	assert.match(config, /tag = "v2"\s+new_sqlite_classes = \["UserInbox"\]/);
 });
 
-test("DO migration 链只能追加：已退役的 v5 必须保留，binding 不得回来", () => {
+test("DO migration 链只能追加：已退役的 v5 必须保留，类必须保持 active", () => {
 	const config = readFileSync(new URL("../wrangler.example.toml", import.meta.url), "utf8");
+	const indexJs = readFileSync(new URL("../worker/src/index.js", import.meta.url), "utf8");
 
 	// Cloudflare 只在已部署脚本上记录最后应用的 tag；删掉已应用的 tag 会让
 	// wrangler 从头重放整个链，v1 的 ChannelRoom 以 10074 失败（#43）。
 	const tags = [...config.matchAll(/^tag = "(v\d+)"$/gm)].map((match) => match[1]);
 	assert.deepEqual(tags, ["v1", "v2", "v3", "v4", "v5"]);
 	assert.match(config, /tag = "v5"\s+new_sqlite_classes = \["TelegramNotifications"\]/);
-	// 互通已下线：binding 不得回来，但 v5 这条迁移记录必须留着。
-	assert.doesNotMatch(config, /name = "TELEGRAM_NOTIFICATIONS"/);
+	// TelegramNotifications 已退役但命名空间与数据保留：binding 与代码导出必须留着，
+	// 否则新版本不再导出该类，Versions API 以 10064 拒绝部署（#44）。只恢复其中一处不够。
+	assert.match(config, /name = "TELEGRAM_NOTIFICATIONS"\s+class_name = "TelegramNotifications"/);
+	assert.match(indexJs, /export \{[^}]*TelegramNotifications[^}]*\}/);
 });

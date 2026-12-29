@@ -100,13 +100,22 @@ new_sqlite_classes = ["InstanceBridge"]
 name = "VOICE_CALL"
 class_name = "VoiceCall"
 
+# TelegramNotifications 已退役但必须保留 binding：命名空间与存量数据留着（wang 2026-12-30
+# 决定先留着、不删）。新版本一旦不再绑定也不再导出该类，Versions API 会以 10064 拒绝部署（#44）。
+# 这个 binding 不再被任何代码调用，仅作为占位保持类处于 active 状态；彻底删除需显式的
+# deleted_classes 迁移（不可逆），不要随手删这里。
+[[durable_objects.bindings]]
+name = "TELEGRAM_NOTIFICATIONS"
+class_name = "TelegramNotifications"
+
 [[migrations]]
 tag = "v4"
 new_sqlite_classes = ["VoiceCall"]
 
-# v5 只留迁移记录、不留 binding：TelegramNotifications 已退役（binding 与代码都已删），
-# 但这个 tag 已应用到线上脚本，DO migration 链只能追加、不能删。删掉它会让 wrangler
-# 找不到已部署的 tag 而从头重放 v1，ChannelRoom 以 10074 失败（见 #43）。
+# v5 必须保留：TelegramNotifications 已退役（互通功能与代码都已删），但这个 tag 已应用到
+# 线上脚本，DO migration 链只能追加、不能删。删掉它会让 wrangler 找不到已部署的 tag 而从头
+# 重放 v1，ChannelRoom 以 10074 失败（见 #43）。同时 binding 与代码导出也必须保留（见上），
+# 否则新版本不再导出该类，Versions API 以 10064 拒绝部署（见 #44）。
 # 如需彻底删除该命名空间与数据，另加新 tag 的 deleted_classes 迁移，不要动 v5。
 [[migrations]]
 tag = "v5"
