@@ -1,15 +1,12 @@
-// 个人推送通知（Bark / NotifyMe / ntfy / Webhook）的发送与触发。
-// 触发条件与 Telegram 一致：私信全推、群聊仅 @（见 unread-projection.js 的调用处）。
-// 与 Telegram 的队列 + DO 投递不同，这里是异步直发：调用方 projectUnreadMessage
-// 本来就跑在 ChannelRoom 的 this.state.waitUntil 里，不阻塞消息主流程；
-// 投递是即时的，内容直接取投影里已解密的原文，没有 Telegram 那种“排队后重读”的
-// 陈旧风险，但成员 / 账号有效 / 拉黑仍在发送前重核一次。
+// 个人推送通知（Bark / NotifyMe / ntfy / Webhook / Telegram）的发送与触发。
+// 触发条件：私信全推、群聊仅 @（见 unread-projection.js 的调用处）。
+// 异步直发：调用方 projectUnreadMessage 本来就跑在 ChannelRoom 的 this.state.waitUntil
+// 里，不阻塞消息主流程；投递是即时的，内容直接取投影里已解密的原文，
+// 但成员 / 账号有效 / 拉黑仍在发送前重核一次。
 // 节流：每收件人每通道 1 分钟只打扰一次，用 user_notification_channels.last_notified_at
-// 做原子 claim（并发也不超发）；四个渠道之间不共享预算——
-// 各自走不同的服务器，也没有像 Telegram 那样的全站共享 Bot 闸门需要保护。
+// 做原子 claim（并发也不超发）；五个渠道之间不共享预算，各自走不同的服务器。
 
-import { getTelegramCredentials } from '../../data/telegram.js';
-import { getNotificationServers, NOTIFY_SERVER_DEFAULTS } from '../../data/site-settings.js';
+import { getNotificationServers, normalizeNotificationServerUrl, NOTIFY_SERVER_DEFAULTS } from '../../data/site-settings.js';
 import { activeUserSql } from '../../user-status.js';
 import {
 	buildNotifyMePayload,
@@ -40,7 +37,7 @@ async function fetchJson(url, options) {
 	return res;
 }
 
-// 与 Telegram 的 notification-content.ts 共用同一份“标题 + 8 字符预览 + 站内链接”。
+// 与各通道共用同一份“标题 + 8 字符预览 + 站内链接”。
 function preview(text) {
 	let result = '';
 	let length = 0;
@@ -54,16 +51,16 @@ function preview(text) {
 }
 
 function label(text) {
-	return String(text || 'EdgeChat').replace(/[\r\n]/g, ' ').slice(0, 80);
+	return String(text || 'SkyChat').replace(/[\r\n]/g, ' ').slice(0, 80);
 }
 
 export function buildNotificationContent({ kind, room, message, link }) {
 	const senderName = message.sender?.displayName || message.sender?.username || '用户';
-	const roomName = kind === 'dm' ? senderName : (room.name || 'EdgeChat');
+	const roomName = kind === 'dm' ? senderName : (room.name || 'SkyChat');
 	const title = kind === 'dm' ? label(senderName) : `${label(roomName)} · ${label(senderName)}`;
 	const previewText = preview(message.content);
 	const hasAttachment = Boolean(message.attachment);
-	const body = `${previewText || '[无文字内容]'}${hasAttachment ? '\n[有附件，请在站内查看]' : ''}${link ? `\n打开 EdgeChat 查看：${link}` : ''}`;
+	const body = `${previewText || '[无文字内容]'}${hasAttachment ? '\n[有附件，请在站内查看]' : ''}${link ? `\n打开 SkyChat 查看：${link}` : ''}`;
 	return {
 		title,
 		body,
@@ -72,28 +69,46 @@ export function buildNotificationContent({ kind, room, message, link }) {
 		preview: previewText,
 		link: link || '',
 		// Webhook 只含最小字段（发送者、房间、预览、链接），不含全文：
-		// Edgechat 内通知不推正文（Telegram 只发 8 字符预览），Webhook 保持同一原则，
+		// 站内通知不推正文（只发 8 字符预览），Webhook 保持同一原则，
 		// 与 cloud-mail 全局 Webhook 含全文的做法不同。
 		webhook: { sender: senderName, room: roomName, preview: previewText, link: link || '' }
 	};
 }
 
-// 站内深链的 origin 沿用 Telegram 的做法：只从管理员已配置的 HTTPS Webhook 取 origin，
-// 丢弃路径、凭据和 query；没配 Telegram Bot 时只发短预览，不猜测域名或生成错误链接。
-async function siteLinkForRoom(env, room) {
+// 推送链接的解析顺序：管理员配置的推送链接（site_settings.notify_site_url）
+// 优先；留空时回退到本次请求的 origin（发送者实际访问的站点地址，即上一轮
+// “只从管理员已配的 HTTPS Webhook URL 取 origin”规则的等价实现——Telegram
+// Webhook 源已随互通移除，改用真实请求 origin）；再没有就只发短预览、不带链接。
+// 回退 origin 只接受 https 且带点的 host：本地 http 与 DO 内部调用用的
+// https://cfchat.internal（.internal 保留域）都会被滤掉，不会发出打不开的链接。
+export function normalizeFallbackOrigin(value) {
 	try {
-		const credentials = await getTelegramCredentials(env);
-		const url = new URL(credentials?.webhookUrl || '');
-		if (url.protocol !== 'https:') {
-			return '';
-		}
-		const site = new URL(url.origin);
-		site.searchParams.set('notificationRoomKind', room.kind);
-		site.searchParams.set('notificationRoomId', String(room.id));
-		return site.href;
+		const url = new URL(String(value || "").trim());
+		if (url.protocol !== "https:") return "";
+		if (!url.hostname.includes(".")) return "";
+		if (url.hostname.endsWith(".internal")) return "";
+		return url.origin;
 	} catch {
-		return '';
+		return "";
 	}
+}
+
+function roomLink(baseUrl, room) {
+	try {
+		const url = new URL(baseUrl);
+		url.searchParams.set("notificationRoomKind", room.kind);
+		url.searchParams.set("notificationRoomId", String(room.id));
+		return url.href;
+	} catch {
+		return "";
+	}
+}
+
+export function resolveSiteLink({ siteUrl, fallbackOrigin, room } = {}) {
+	const base = normalizeNotificationServerUrl(siteUrl) || normalizeFallbackOrigin(fallbackOrigin);
+	if (!base) return "";
+	if (!room) return base;
+	return roomLink(base, room);
 }
 
 export async function sendBark(config, title, body, url, server) {
@@ -161,7 +176,7 @@ export async function sendNtfy(config, title, body, url, server) {
 		title,
 		message: body,
 		priority: config.priority,
-		tags: ['edgechat']
+		tags: ['skychat']
 	};
 	if (url) {
 		payload.click = url;
@@ -174,6 +189,17 @@ export async function sendNtfy(config, title, body, url, server) {
 		method: 'POST',
 		headers,
 		body: JSON.stringify(payload)
+	});
+}
+
+export async function sendTelegram(config, title, body) {
+	// 个人 Telegram 通道：用用户自己的 Bot 发给用户自己的 Chat ID，不走管理员 Bot。
+	// 正文就是各通道共用的“标题 + 8 字符预览”，带推送链接时正文末尾附“打开 SkyChat 查看：链接”。
+	// Token 在 URL 路径里：失败时的错误只含响应状态和响应文本，不含 URL，不会外泄 Token。
+	await fetchJson(`https://api.telegram.org/bot${config.botToken}/sendMessage`, {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify({ chat_id: config.chatId, text: `${title}\n${body}` })
 	});
 }
 
@@ -223,24 +249,29 @@ export async function sendOne(channel, config, content, servers = {}) {
 		await sendWebhook(config, content.webhook);
 		return;
 	}
+	if (channel === 'telegram') {
+		await sendTelegram(config, content.title, content.body);
+		return;
+	}
 	throw new Error('未知的提醒通道');
 }
 
-export async function sendTestNotification(channel, config, servers = {}) {
+export async function sendTestNotification(channel, config, servers = {}, fallbackOrigin = "") {
+	const link = resolveSiteLink({ siteUrl: servers.siteUrl, fallbackOrigin });
 	const body = '这是一条测试通知，说明该通道已接通。';
 	await sendOne(channel, config, {
-		title: 'EdgeChat 测试通知',
-		body,
-		senderName: 'EdgeChat',
+		title: 'SkyChat 测试通知',
+		body: link ? `${body}\n打开 SkyChat 查看：${link}` : body,
+		senderName: 'SkyChat',
 		roomName: '测试通知',
 		preview: preview(body),
-		link: '',
-		webhook: { sender: 'EdgeChat', room: '测试通知', preview: preview(body), link: '' }
+		link,
+		webhook: { sender: 'SkyChat', room: '测试通知', preview: preview(body), link }
 	}, servers);
 }
 
 // 消息触发点：只推给该收件人开启的通道；各通道并行发、各自失败互不影响，整体永不抛错。
-export async function notifyUserChannels(env, { userId, senderId, room, message, kind }) {
+export async function notifyUserChannels(env, { userId, senderId, room, message, kind, origin = "" }) {
 	if (kind !== 'dm' && kind !== 'mention') {
 		return;
 	}
@@ -250,7 +281,7 @@ export async function notifyUserChannels(env, { userId, senderId, room, message,
 	if (!results.length) {
 		return;
 	}
-	// 发送前重核：仍是房间成员、账号有效、DM 未被拉黑（与 Telegram 投递时重核一致）。
+	// 发送前重核：仍是房间成员、账号有效、DM 未被拉黑。
 	const member = await env.DB.prepare(`SELECT 1 AS ok
 		FROM channel_members me
 		JOIN channels c ON c.id = me.channel_id AND c.deleted_at IS NULL
@@ -272,7 +303,7 @@ export async function notifyUserChannels(env, { userId, senderId, room, message,
 		kind,
 		room,
 		message,
-		link: await siteLinkForRoom(env, room)
+		link: resolveSiteLink({ siteUrl: servers.siteUrl, fallbackOrigin: origin, room })
 	});
 	await Promise.allSettled(results.map(async (row) => {
 		const channel = row.channel;

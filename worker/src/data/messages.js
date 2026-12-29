@@ -46,16 +46,15 @@ function mapReplyAttachment(row) {
 
 function mapReplySender(row) {
 	const isExternal = row.reply_sender_kind === "external";
-	const isTelegramExternal = isExternal && row.reply_source === "telegram";
 	return {
 		kind: isExternal ? "external" : "local",
 		id: isExternal ? String(row.reply_external_sender_id || "") : Number(row.reply_sender_id),
 		username: isExternal ? "" : row.reply_sender_username,
 		displayName: isExternal ? row.reply_external_sender_name : row.reply_sender_display_name,
+		// 互通已移除：历史外部消息的头像只用入库时存的 external_sender_avatar_url，
+		// 空则不显示头像（旧 Telegram 头像接口 /api/integrations/telegram/avatar/* 已删除）。
 		avatarUrl: isExternal
-			? isTelegramExternal
-				? `/api/integrations/telegram/avatar/${row.reply_external_sender_id}`
-				: row.reply_external_sender_avatar_url || ""
+			? row.reply_external_sender_avatar_url || ""
 			: row.reply_sender_avatar_key
 				? publicFileUrl(row.reply_sender_avatar_key)
 				: "",
@@ -65,7 +64,6 @@ function mapReplySender(row) {
 
 export function mapMessage(row, content = row.content, replyTo = null) {
 	const isExternal = row.sender_kind === "external";
-	const isTelegramExternal = isExternal && row.source === "telegram";
 	const mentions = JSON.parse(row.mentions_json || "[]").map((mention) => ({
 		userId: Number(mention.userId),
 		username: mention.username,
@@ -77,9 +75,7 @@ export function mapMessage(row, content = row.content, replyTo = null) {
 		username: isExternal ? "" : row.sender_username,
 		displayName: isExternal ? row.external_sender_name : row.sender_display_name,
 		avatarUrl: isExternal
-			? isTelegramExternal
-				? `/api/integrations/telegram/avatar/${row.external_sender_id}`
-				: row.external_sender_avatar_url || ""
+			? row.external_sender_avatar_url || ""
 			: row.sender_avatar_key
 				? publicFileUrl(row.sender_avatar_key)
 				: "",
@@ -117,22 +113,6 @@ export function mapMessage(row, content = row.content, replyTo = null) {
 		};
 	}
 	return message;
-}
-
-export async function externalSenderExists(db, source, senderId) {
-	const { results } = await db
-		.prepare(
-			`SELECT 1 AS found
-			 FROM messages
-			 WHERE sender_kind = 'external'
-			   AND source = ?
-			   AND external_sender_id = ?
-			   AND deleted_at IS NULL
-			 LIMIT 1`,
-		)
-		.bind(String(source), String(senderId))
-		.all();
-	return Boolean(results[0]);
 }
 
 async function mapDecryptedMessage(env, row) {

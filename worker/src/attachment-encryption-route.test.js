@@ -148,7 +148,7 @@ test('authorized attachment download reports when the deployment has no R2 bindi
   });
 });
 
-test('telegram attachment downloads through message authorization without uploaded file ownership', async () => {
+test('external attachment downloads through message authorization without uploaded file ownership', async () => {
   const objectKey = 'telegram/-1001/9-example.jpg';
   const plaintext = Uint8Array.from([5, 6, 7]);
   const ciphertext = await encryptAttachment(keyring, plaintext, objectKey);

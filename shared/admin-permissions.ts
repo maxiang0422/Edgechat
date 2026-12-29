@@ -15,8 +15,10 @@ export const ADMIN_PERMISSIONS = [
   ['storage.scan', 'storage', '扫描存储', '每页最多 1000 个对象，单用户限速', 'storage.read'],
   ['site.read', 'site', '查看站点外观', '公开名称、图标与配色，不含安全配置'],
   ['site.appearance.update', 'site', '修改站点外观', '仅名称、合法图标、登录背景图、外部链接和预设配色', 'site.read'],
-  ['telegram.read', 'telegram', '查看 Telegram 桥接', '子管理员仅查看自己拥有的群'],
-  ['telegram.mappings.manage', 'telegram', '管理 Telegram 映射', '子管理员必须是目标群主，不含 Bot 凭据', 'telegram.read', 'high'],
+  // 'telegram.read' 是历史键名：Telegram 互通已于 2026-12-29 移除，本键现用于
+  // “查看推送通知配置”（notification-servers.read）。保留键名是为了不破坏
+  // 已有角色的授权；改名需迁移全部角色权限，暂不做。
+  ['telegram.read', 'telegram', '查看推送通知配置', '通知服务器地址，不含用户推送凭据'],
   ['instance_bridge.read', 'instance_bridge', '查看实例桥接', '子管理员仅查看自己拥有的群'],
   ['instance_bridge.manage', 'instance_bridge', '管理实例桥接', '子管理员必须是目标群主', 'instance_bridge.read', 'high'],
   ['maintenance.read', 'maintenance', '查看健康摘要', '脱敏状态，不含完整诊断'],

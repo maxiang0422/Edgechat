@@ -10,10 +10,8 @@ export function storageOwnerFromObjectKey(key) {
 		}
 	}
 
-	if (normalizedKey.startsWith("telegram/")) {
-		return { key: "system:telegram", type: "telegram", userId: null };
-	}
-
+	// Telegram 互通已于 2026-12-29 移除：历史 telegram/ 前缀的旧附件
+	// 归入 system:unknown（与其它未知前缀一致），不再单独统计。
 	return { key: "system:unknown", type: "unknown", userId: null };
 }
 

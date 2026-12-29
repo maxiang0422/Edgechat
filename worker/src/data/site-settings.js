@@ -37,7 +37,7 @@ export async function getSiteSettings(db) {
 		results.map((row) => [row.setting_key, row.setting_value]),
 	);
 	return {
-		siteName: String(map.site_name || "Edgechat"),
+		siteName: String(map.site_name || "SkyChat"),
 		siteIconUrl: siteFileUrlFromStored(map.site_icon_url),
 		loginBgUrl: siteFileUrlFromStored(map.site_login_bg_url),
 		newsUrl: String(map.site_news_url || "").trim(),
@@ -52,7 +52,7 @@ export async function updateSiteSettings(
 ) {	const statements = [];
 	if (siteName !== undefined) {
 		statements.push(
-			upsertSetting(db, "site_name", String(siteName || "Edgechat").trim() || "Edgechat"),
+			upsertSetting(db, "site_name", String(siteName || "SkyChat").trim() || "SkyChat"),
 		);
 	}
 	if (siteIconUrl !== undefined) {
@@ -84,8 +84,8 @@ export async function updateSiteSettings(
 	return getSiteSettings(db);
 }
 
-// 个人推送通知的全局服务器地址（Bark / NotifyMe / ntfy）：管理员在后台配，
-// 存在 site_settings 里。注意 getSiteSettings() 的公开返回对象里不加这三个字段，
+// 个人推送通知的全局配置（Bark / NotifyMe / ntfy 服务器 + 推送链接）：管理员在后台配，
+// 存在 site_settings 里。注意 getSiteSettings() 的公开返回对象里不加这些字段，
 // 它们只走管理员接口读；用户在个人配置里填了自部署地址时优先用个人的。
 export const NOTIFY_SERVER_DEFAULTS = {
 	barkServer: "https://api.day.app",
@@ -97,12 +97,13 @@ const NOTIFY_SERVER_KEYS = {
 	barkServer: "notify_bark_server",
 	notifymeServer: "notify_notifyme_server",
 	ntfyServer: "notify_ntfy_server",
+	siteUrl: "notify_site_url",
 };
 
 export async function getNotificationServers(db) {
 	const { results } = await db
 		.prepare(
-			"SELECT setting_key, setting_value FROM site_settings WHERE setting_key IN ('notify_bark_server', 'notify_notifyme_server', 'notify_ntfy_server')",
+			"SELECT setting_key, setting_value FROM site_settings WHERE setting_key IN ('notify_bark_server', 'notify_notifyme_server', 'notify_ntfy_server', 'notify_site_url')",
 		)
 		.all();
 	const map = Object.fromEntries(
@@ -116,6 +117,9 @@ export async function getNotificationServers(db) {
 			NOTIFY_SERVER_DEFAULTS.notifymeServer,
 		ntfyServer:
 			String(map.notify_ntfy_server || "").trim() || NOTIFY_SERVER_DEFAULTS.ntfyServer,
+		// 推送链接（点通知打开的站点地址）：管理员在后台“推送通知”页配置；
+		// 留空表示未配置，发送时回退到本次请求的 origin，再没有就不带链接。
+		siteUrl: normalizeNotificationServerUrl(map.notify_site_url || ""),
 	};
 }
 
@@ -138,7 +142,7 @@ export function normalizeNotificationServerUrl(value) {
 
 export async function updateNotificationServers(
 	db,
-	{ barkServer, notifymeServer, ntfyServer },
+	{ barkServer, notifymeServer, ntfyServer, siteUrl },
 ) {
 	const statements = [];
 	if (barkServer !== undefined) {
@@ -154,6 +158,11 @@ export async function updateNotificationServers(
 	if (ntfyServer !== undefined) {
 		statements.push(
 			upsertSetting(db, NOTIFY_SERVER_KEYS.ntfyServer, normalizeNotificationServerUrl(ntfyServer)),
+		);
+	}
+	if (siteUrl !== undefined) {
+		statements.push(
+			upsertSetting(db, NOTIFY_SERVER_KEYS.siteUrl, normalizeNotificationServerUrl(siteUrl)),
 		);
 	}
 	if (statements.length) {

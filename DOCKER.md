@@ -1,4 +1,4 @@
-# Edgechat Docker 一键部署
+# SkyChat Docker 一键部署
 
 ## 🚀 一键启动（推荐）
 

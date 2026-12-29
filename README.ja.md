@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="Edgechat.jpg" alt="EdgeChat" width="640" />
+  <img src="Edgechat.jpg" alt="SkyChat" width="640" />
 
   <h2>「圧倒的に先を行く」Cloudflare チャットルーム</h2>
   <p>サーバーを保守せずに、自分のチャットスペースを。オープンソースでセルフホスト。</p>
@@ -20,13 +20,13 @@
   </p>
 
   <p>
-    <a href="https://trendshift.io/repositories/140939?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-140939" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/140939/daily?language=JavaScript" alt="maxiang0422%2FEdgechat | Trendshift" width="250" height="55" /></a>
+    <a href="https://trendshift.io/repositories/140939?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-140939" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/140939/daily?language=JavaScript" alt="maxiang0422%2FSkyChat | Trendshift" width="250" height="55" /></a>
   </p>
 </div>
 
 <br />
 
-**EdgeChat は Cloudflare 上で動作するオープンソースのチームチャットシステムです。** チーム、プロジェクト、または小さなコミュニティのために独立したチャットスペースを構築できます。議論はグループに、個人的な話はダイレクトメッセージに、音声やファイルも手軽に共有できます。
+**SkyChat は Cloudflare 上で動作するオープンソースのチームチャットシステムです。** チーム、プロジェクト、または小さなコミュニティのために独立したチャットスペースを構築できます。議論はグループに、個人的な話はダイレクトメッセージに、音声やファイルも手軽に共有できます。
 
 常時稼働するサーバーを別途保守する必要はありません。アプリケーションとデータリソースは自分の Cloudflare アカウントにデプロイされ、GitHub Actions によって自動的にデプロイされます。メンバーがすでに Telegram を使っている場合は、両方のグループを接続し、それぞれ慣れたチャット入口を使い続けることもできます。
 
@@ -46,8 +46,8 @@ TURN には Worker / Repository Secrets の `EDGECHAT_TURN_KEY_ID` と `EDGECHAT
     <td width="50%" align="center"><strong>管理画面</strong></td>
   </tr>
   <tr>
-    <td width="50%"><img src="assets/previews/chat-home.png" alt="EdgeChat チャット画面のプレビュー" width="100%" /></td>
-    <td width="50%"><img src="assets/previews/admin-dashboard.png" alt="EdgeChat 管理画面のプレビュー" width="100%" /></td>
+    <td width="50%"><img src="assets/previews/chat-home.png" alt="SkyChat チャット画面のプレビュー" width="100%" /></td>
+    <td width="50%"><img src="assets/previews/admin-dashboard.png" alt="SkyChat 管理画面のプレビュー" width="100%" /></td>
   </tr>
 </table>
 
@@ -59,11 +59,11 @@ TURN には Worker / Repository Secrets の `EDGECHAT_TURN_KEY_ID` と `EDGECHAT
 
 ページを更新するか、右上の「デモデータをリセット」をクリックすると初期状態に戻ります。デモでの操作が正式 Worker にアクセスしたり、D1、KV、R2 に書き込んだりすることはありません。
 
-## EdgeChat を選ぶ理由
+## SkyChat を選ぶ理由
 
-EdgeChat は、**自分のチャットスペースを持ちたいが、そのためにサーバー、データベース、一式の実行環境を長期的に保守したくない**というニーズに応えます。
+SkyChat は、**自分のチャットスペースを持ちたいが、そのためにサーバー、データベース、一式の実行環境を長期的に保守したくない**というニーズに応えます。
 
-| 気になること | EdgeChat の方法 |
+| 気になること | SkyChat の方法 |
 |---|---|
 | デプロイと保守 | Cloudflare Workers を基盤とし、常時稼働サーバーの別途保守は不要。GitHub Actions による自動デプロイに対応 |
 | メンバーと管理 | 独立したアカウント、公開・非公開グループ、ダイレクトメッセージ、管理画面を提供 |
@@ -76,14 +76,14 @@ EdgeChat は、**自分のチャットスペースを持ちたいが、そのた
 
 **全員を同じアプリに移行させる必要はありません。**
 
-管理者は管理画面で EdgeChat の公開・非公開グループを確認し、任意のグループを Telegram グループに紐付けられます。Telegram Bot を介してメッセージが双方向に転送され、Web 上で送信したメッセージは Telegram に同期され、Telegram グループのメッセージも EdgeChat に戻ってきます。一対一のダイレクトメッセージはブリッジされません。
+管理者は管理画面で SkyChat の公開・非公開グループを確認し、任意のグループを Telegram グループに紐付けられます。Telegram Bot を介してメッセージが双方向に転送され、Web 上で送信したメッセージは Telegram に同期され、Telegram グループのメッセージも SkyChat に戻ってきます。一対一のダイレクトメッセージはブリッジされません。
 
 Telegram グループがすでにあり、同時に独立した Web チャット入口も必要とするチームやコミュニティに適しています。
 
 <div align="center">
   <img
     src="https://github.com/user-attachments/assets/eb5d6b5a-4664-41c6-a760-02c4a1398b36"
-    alt="EdgeChat と Telegram の双方向メッセージブリッジのデモ"
+    alt="SkyChat と Telegram の双方向メッセージブリッジのデモ"
     width="90%"
   />
   <br />
@@ -119,7 +119,7 @@ Telegram グループがすでにあり、同時に独立した Web チャット
 
 ## プライバシーと暗号化
 
-EdgeChat は、自分でチャットルームをデプロイして運用する方向けです。**サイト、チャットデータ、暗号鍵は自分のアカウントで管理**でき、EdgeChat プロジェクトにメッセージを預ける必要はありません。誰を招待するか、メンバーがどの会話にアクセスできるか、インスタンスをどう運用・監査するかは、運用者が決めます。
+SkyChat は、自分でチャットルームをデプロイして運用する方向けです。**サイト、チャットデータ、暗号鍵は自分のアカウントで管理**でき、SkyChat プロジェクトにメッセージを預ける必要はありません。誰を招待するか、メンバーがどの会話にアクセスできるか、インスタンスをどう運用・監査するかは、運用者が決めます。
 
 - **新しいメッセージと添付ファイルは暗号化して保存**：新規メッセージの本文と新たにアップロードした添付ファイルは AES-256-GCM で暗号化されます。本文は Worker が、ブラウザーからの直接アップロードを有効にした場合の添付ファイルはブラウザーが暗号化します。
 - **サーバー側の鍵はデータと分けて管理**：鍵は運用者の Worker Secrets に保存されます。対応する鍵がなければ、データベースやストレージのコピーだけで暗号化された内容を復元できません。GitHub Actions がサーバー側の鍵を自動設定し、鍵を追加してローテーションしても過去の暗号文を読み取れます。
@@ -128,7 +128,7 @@ EdgeChat は、自分でチャットルームをデプロイして運用する�
 これはアプリケーション層の保存時暗号化であり、エンドツーエンド暗号化ではありません。アカウント、会話の関係、時刻、ファイル名などのメタデータは対象外で、既存の平文データは自動的に暗号化されません。
 
 > [!NOTE]
-> グループブリッジは引き続き全文を Telegram に同期します。個人通知は本文の先頭 8 Unicode 文字とログイン情報を含まない会話リンクのみを送り、添付ファイル名は表示しません。短いプレビューも平文であり、短文は全文が表示される場合があります。過去に送信した全文は自動撤回されません。EdgeChat 内の暗号化保存と Bot の `/chats` による DM 送信は維持されます。連携解除で通知と Bot からの送信を停止できます。
+> グループブリッジは引き続き全文を Telegram に同期します。個人通知は本文の先頭 8 Unicode 文字とログイン情報を含まない会話リンクのみを送り、添付ファイル名は表示しません。短いプレビューも平文であり、短文は全文が表示される場合があります。過去に送信した全文は自動撤回されません。SkyChat 内の暗号化保存と Bot の `/chats` による DM 送信は維持されます。連携解除で通知と Bot からの送信を停止できます。
 
 <details>
 <summary><strong>鍵の管理とローテーションについて</strong></summary>
@@ -202,10 +202,10 @@ Docker の説明は [DOCKER.md](DOCKER.md) を参照してください。
 
 <br />
 
-`capacitor/` クライアントは APK に Vue Web UI を内蔵し、少量の Kotlin コードでシステムのファイル選択、通知、マイク権限、通知からの会話移動、外部リンクに接続します。パッケージ名は `com.edgechat.web` で、初回ログイン時に自分の EdgeChat HTTPS サービスアドレスを入力します。特定のデプロイには紐付きません。
+`capacitor/` クライアントは APK に Vue Web UI を内蔵し、少量の Kotlin コードでシステムのファイル選択、通知、マイク権限、通知からの会話移動、外部リンクに接続します。パッケージ名は `com.edgechat.web` で、初回ログイン時に自分の SkyChat HTTPS サービスアドレスを入力します。特定のデプロイには紐付きません。
 
-- インストールパッケージ：[GitHub Releases](https://github.com/maxiang0422/Edgechat/releases) から `edgechat-*.apk` をダウンロードし、`SHA256SUMS.txt` を確認。
-- 初回利用：自分の EdgeChat HTTPS サービスアドレス、アカウント、パスワードを入力。
+- インストールパッケージ：[GitHub Releases](https://github.com/maxiang0422/Edgechat/releases) から `skychat-*.apk` をダウンロードし、`SHA256SUMS.txt` を確認。
+- 初回利用：自分の SkyChat HTTPS サービスアドレス、アカウント、パスワードを入力。
 - ローカルビルド：JDK 21 と Android SDK 36 を準備し、`npm run build:capacitor` を実行。
 - Debug APK：`capacitor/android/app/build/outputs/apk/debug/app-debug.apk`。
 - CI：`.github/workflows/capacitor-android-ci.yml` が `edgechat-capacitor-debug` をアップロード。
@@ -305,13 +305,13 @@ Edgechat/
 
 コード、ドキュメント、翻訳、フィードバックはすべてプロジェクトの改善に役立ちます。Pull Request を歓迎します。
 
-EdgeChat を支援してくださったすべての貢献者に感謝します：
+SkyChat を支援してくださったすべての貢献者に感謝します：
 
 [![貢献者](https://contrib.rocks/image?repo=maxiang0422/Edgechat)](https://github.com/maxiang0422/Edgechat/graphs/contributors)
 
 ## Star History
 
-<a href="https://www.star-history.com/?type=date&repos=maxiang0422%2FEdgechat">
+<a href="https://www.star-history.com/?type=date&repos=maxiang0422%2FSkyChat">
  <picture>
    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=maxiang0422/Edgechat&type=date&theme=dark&legend=top-left&sealed_token=GpyqTbdwb3a2OHOT-WlCSoSzrumr3iwtcNluTpGbcU5CuyfP4eKf9TjtDuJ2uY4XK0P6knEB6OFCkbaAMsMCO3vnGPprGvB4f4rd7kmbUNe3fJ8LNaaGVH7JZLDT7SNNy3DC-sBxZwBmfL7gP9AFv1iKX1FgYnRZuOBGcKkbWFlBuoq2TXpYIfWmoUF9" />
    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=maxiang0422/Edgechat&type=date&legend=top-left&sealed_token=GpyqTbdwb3a2OHOT-WlCSoSzrumr3iwtcNluTpGbcU5CuyfP4eKf9TjtDuJ2uY4XK0P6knEB6OFCkbaAMsMCO3vnGPprGvB4f4rd7kmbUNe3fJ8LNaaGVH7JZLDT7SNNy3DC-sBxZwBmfL7gP9AFv1iKX1FgYnRZuOBGcKkbWFlBuoq2TXpYIfWmoUF9" />
@@ -329,7 +329,7 @@ EdgeChat を支援してくださったすべての貢献者に感謝します�
 
 ## 免責事項
 
-EdgeChat はセルフホスト型のオープンソースプロジェクトです。プロジェクトメンテナーはソフトウェア自体のみを提供し、ユーザーが自分でデプロイしたインスタンスの運用、管理、制御は行いません。
+SkyChat はセルフホスト型のオープンソースプロジェクトです。プロジェクトメンテナーはソフトウェア自体のみを提供し、ユーザーが自分でデプロイしたインスタンスの運用、管理、制御は行いません。
 
 インスタンスのデプロイ担当者と利用者は、デプロイ方法、利用行為、そこで生成されるコンテンツとデータについて自ら責任を負うものとします。
 

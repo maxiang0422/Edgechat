@@ -134,7 +134,7 @@ test("管理接口接受登录背景图与外部链接字段并经 /api/site 公
 	assert.equal(anonymous.body.site.newsUrl, "https://news.example.com/");
 	assert.equal((await h.request({ loginBgUrl: "x", stealthEnabled: true })).status, 400);
 	assert.deepEqual(await getSiteSettings(createD1Adapter(h.database)), {
-		siteName: "Edgechat",
+		siteName: "SkyChat",
 		siteIconUrl: "",
 		loginBgUrl: "/files/1%2Fbg.png",
 		newsUrl: "https://news.example.com/",

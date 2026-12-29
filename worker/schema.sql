@@ -543,93 +543,14 @@ BEGIN
   SELECT RAISE(ABORT, 'r2_local_object_unavailable');
 END;
 
-CREATE TABLE IF NOT EXISTS telegram_bridge_config (
-  id INTEGER PRIMARY KEY CHECK (id = 1),
-  bot_token_ciphertext TEXT NOT NULL,
-  webhook_secret_ciphertext TEXT NOT NULL,
-  bot_username TEXT NOT NULL DEFAULT '',
-  webhook_url TEXT NOT NULL DEFAULT '',
-  updated_by INTEGER,
-  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL
-);
-
-CREATE TABLE IF NOT EXISTS telegram_mappings (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  channel_id INTEGER NOT NULL UNIQUE,
-  telegram_chat_id TEXT NOT NULL UNIQUE,
-  telegram_chat_title TEXT NOT NULL DEFAULT '',
-  enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
-  created_by INTEGER,
-  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  FOREIGN KEY (channel_id) REFERENCES channels(id) ON DELETE CASCADE,
-  FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
-);
-
-CREATE TABLE IF NOT EXISTS telegram_notification_users (
-  user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-  telegram_chat_id TEXT UNIQUE,
-  telegram_name TEXT NOT NULL DEFAULT '',
-  pending_token_hash TEXT UNIQUE,
-  pending_expires_at TEXT,
-  dm_enabled INTEGER NOT NULL DEFAULT 1 CHECK (dm_enabled IN (0, 1)),
-  mention_enabled INTEGER NOT NULL DEFAULT 1 CHECK (mention_enabled IN (0, 1)),
-  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  next_notification_at TEXT NOT NULL DEFAULT '1970-01-01 00:00:00'
-);
-
-CREATE TABLE IF NOT EXISTS telegram_notification_outbox (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  sender_id INTEGER NOT NULL DEFAULT 0,
-  created_at TEXT NOT NULL DEFAULT '',
-  channel_id INTEGER NOT NULL,
-  message_id INTEGER NOT NULL,
-  kind TEXT NOT NULL CHECK (kind IN ('dm', 'mention')),
-  room_name TEXT NOT NULL,
-  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'sending', 'sent', 'failed')),
-  attempts INTEGER NOT NULL DEFAULT 0,
-  next_attempt_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  UNIQUE(user_id, channel_id, message_id)
-);
-
--- 每用户仅保留一个短时回复目标；不保存明文，解绑/重绑撤销旧提示。
-CREATE TABLE IF NOT EXISTS telegram_dm_prompts (
-  user_id INTEGER PRIMARY KEY REFERENCES telegram_notification_users(user_id) ON DELETE CASCADE,
-  telegram_chat_id TEXT NOT NULL,
-  channel_id INTEGER NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
-  prompt_message_id INTEGER NOT NULL,
-  request_message_id INTEGER NOT NULL,
-  expires_at TEXT NOT NULL
-);
-
-CREATE TRIGGER IF NOT EXISTS clear_telegram_prompt_after_rebind
-AFTER UPDATE OF telegram_chat_id ON telegram_notification_users
-BEGIN
-  DELETE FROM telegram_dm_prompts WHERE user_id = NEW.user_id;
-END;
-
-CREATE INDEX IF NOT EXISTS idx_telegram_notification_due ON telegram_notification_outbox(status, next_attempt_at);
-CREATE INDEX IF NOT EXISTS idx_telegram_notification_sender ON telegram_notification_outbox(sender_id, created_at);
-CREATE INDEX IF NOT EXISTS idx_telegram_notification_recipient ON telegram_notification_outbox(user_id, created_at);
-CREATE INDEX IF NOT EXISTS idx_telegram_notification_created ON telegram_notification_outbox(created_at);
-CREATE INDEX IF NOT EXISTS idx_telegram_notification_message ON telegram_notification_outbox(channel_id, message_id);
-CREATE TABLE IF NOT EXISTS telegram_notification_gate (
-  id INTEGER PRIMARY KEY CHECK (id = 1),
-  next_send_at TEXT NOT NULL DEFAULT '1970-01-01 00:00:00'
-);
-INSERT OR IGNORE INTO telegram_notification_gate (id) VALUES (1);
-
--- 个人推送通知（Bark / NotifyMe / ntfy / Webhook）：每人每通道一份配置。
--- 开关沿用 Telegram 的约定：1 = 开启，0 = 关闭。
--- 凭证（Bark key、NotifyMe uuid、ntfy token、Webhook secret）与加密密钥明文存在
--- config JSON 里，读接口脱敏；与 telegram_chat_id 明文存 D1 的做法一致。
+-- 个人推送通知（Bark / NotifyMe / ntfy / Webhook / Telegram）：每人每通道一份配置。
+-- 开关约定：1 = 开启，0 = 关闭。
+-- 凭证（Bark key、NotifyMe uuid、ntfy token、Webhook secret、Telegram botToken）
+-- 与加密密钥明文存在 config JSON 里，读接口脱敏。
 -- last_notified_at 是每收件人每通道 1 分钟节流的原子 claim 位。
 CREATE TABLE IF NOT EXISTS user_notification_channels (
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  channel TEXT NOT NULL CHECK (channel IN ('bark', 'notifyme', 'ntfy', 'webhook')),
+  channel TEXT NOT NULL CHECK (channel IN ('bark', 'notifyme', 'ntfy', 'webhook', 'telegram')),
   status INTEGER NOT NULL DEFAULT 1 CHECK (status IN (0, 1)),
   config TEXT NOT NULL DEFAULT '{}',
   last_notified_at TEXT NOT NULL DEFAULT '1970-01-01 00:00:00',
@@ -639,7 +560,7 @@ CREATE TABLE IF NOT EXISTS user_notification_channels (
 );
 
 INSERT OR IGNORE INTO site_settings (setting_key, setting_value)
-VALUES ('site_name', 'Edgechat');
+VALUES ('site_name', 'SkyChat');
 
 INSERT OR IGNORE INTO site_settings (setting_key, setting_value)
 VALUES ('site_icon_url', '');
@@ -718,9 +639,6 @@ CREATE INDEX IF NOT EXISTS idx_realtime_tickets_expiry
 
 CREATE INDEX IF NOT EXISTS idx_message_events_channel_sequence
   ON message_events(channel_id, sequence);
-
-CREATE INDEX IF NOT EXISTS idx_telegram_mappings_channel
-  ON telegram_mappings(channel_id, enabled, id);
 
 CREATE TABLE IF NOT EXISTS bridge_instance (
   singleton INTEGER PRIMARY KEY CHECK (singleton = 1),

@@ -15,10 +15,9 @@ import {
 
 import { demoMaintenanceReport } from './maintenance.ts';
 import { demoInstanceBridge } from './instance-bridge.js';
-import { isGroupChannelKind } from '../../../shared/group-channel.ts';
 import { isSiteColorTheme } from '../../../shared/site-theme.ts';
 import { parseLocalUserId, validateBio } from '../../../shared/user-profile.ts';
-import { authorizeDemoAdmin, demoAuthorization, demoOwnsGroup, demoRbac } from './rbac.ts';
+import { authorizeDemoAdmin, demoAuthorization, demoRbac } from './rbac.ts';
 
 const DEMO_DELAY_MS = 90;
 
@@ -100,16 +99,6 @@ function nextFriendRequestId() {
   return demoState.friendRequests.reduce((max, request) => Math.max(max, Number(request.id)), 0) + 1;
 }
 
-function telegramPayload() {
-  return cloneDemo({
-    config: demoState.telegram.config,
-    channels: demoState.channels
-      .filter((channel) => isGroupChannelKind(channel.kind) && demoOwnsGroup(channel.id))
-      .map(({ id, name, kind }) => ({ id, name, kind })),
-    mappings: demoState.telegram.mappings.filter((m) => demoOwnsGroup(m.channelId))
-  });
-}
-
 function adminOverviewPayload() {
   const channels = demoState.channels.map((channel) => ({
     id: channel.id,
@@ -161,17 +150,9 @@ function adminStoragePayload() {
         objectCount: 1,
         bytes: 8420,
         latestUploadedAt: '2026-08-14T09:36:00.000Z'
-      },
-      {
-        ownerKey: 'system:telegram',
-        ownerType: 'telegram',
-        ownerId: null,
-        objectCount: 1,
-        bytes: 524288,
-        latestUploadedAt: '2026-08-14T09:50:00.000Z'
       }
     ],
-    scannedObjects: 4,
+    scannedObjects: 3,
     truncated: false,
     cursor: null
   };
@@ -265,7 +246,7 @@ function createAdminUser(body, allowRole = false) {
 async function handleDemoRequest(path, options = {}) {
   await delay();
   const method = String(options.method || 'GET').toUpperCase();
-  const url = new URL(path, 'https://edgechat.demo');
+  const url = new URL(path, 'https://skychat.demo');
   const pathname = url.pathname;
   const body = parseBody(options);
   if (pathname.startsWith('/admin/')) authorizeDemoAdmin(pathname, method, body);
@@ -655,46 +636,17 @@ async function handleDemoRequest(path, options = {}) {
     return { ok: true };
   }
 
-  if (method === 'GET' && pathname === '/admin/telegram') {
-    return telegramPayload();
+  if (method === 'GET' && pathname === '/admin/notification-servers') {
+    return cloneDemo(demoState.notifyServers);
   }
-  if (method === 'PUT' && pathname === '/admin/telegram/config') {
-    if (!body.botToken) fail('请输入 Bot Token');
-    demoState.telegram.config = {
-      configured: true,
-      botUsername: 'edgechat_demo_bot',
-      webhookUrl: 'https://edgechat-demo.workers.dev/api/telegram/webhook'
+  if (method === 'PUT' && pathname === '/admin/notification-servers') {
+    demoState.notifyServers = {
+      barkServer: String(body.barkServer || '').trim(),
+      notifymeServer: String(body.notifymeServer || '').trim(),
+      ntfyServer: String(body.ntfyServer || '').trim(),
+      siteUrl: String(body.siteUrl || '').trim()
     };
-    return telegramPayload();
-  }
-  if (method === 'POST' && pathname === '/admin/telegram/mappings') {
-    const channel = findDemoChannel(body.channelId);
-    if (!channel || !isGroupChannelKind(channel.kind) || !/^-\d+$/.test(String(body.telegramChatId || ''))) {
-      fail('请选择群组并填写有效的 Telegram 群 ID');
-    }
-    demoState.telegram.mappings.push({
-      id: demoState.nextMappingId++,
-      channelId: channel.id,
-      channelName: channel.name,
-      channelKind: channel.kind,
-      telegramChatTitle: demoState.copy.telegramChatTitle,
-      telegramChatId: String(body.telegramChatId || ''),
-      enabled: true
-    });
-    return telegramPayload();
-  }
-
-  match = pathname.match(/^\/admin\/telegram\/mappings\/(\d+)$/);
-  if (method === 'PATCH' && match) {
-    const mapping = demoState.telegram.mappings.find((item) => Number(item.id) === Number(match[1]));
-    mapping.enabled = Boolean(body.enabled);
-    return telegramPayload();
-  }
-  if (method === 'DELETE' && match) {
-    demoState.telegram.mappings = demoState.telegram.mappings.filter(
-      (item) => Number(item.id) !== Number(match[1])
-    );
-    return telegramPayload();
+    return cloneDemo(demoState.notifyServers);
   }
 
   if (method === 'GET' && pathname === '/admin/site-settings') {

@@ -12,7 +12,6 @@ import { registerInstanceBridgePublicRoutes, registerInstanceBridgeRoutes } from
 import { insertMessageIdempotent, insertExternalMessage, listMessages } from "../worker/src/data/messages.js";
 import { ChannelRoom } from "../worker/src/do/ChannelRoom.js";
 import { ApiError } from "../worker/src/errors.js";
-import { forwardEdgeChatMessageToTelegram } from "../worker/src/integrations/telegram/bridge.js";
 import { hardDeleteChannel } from "../worker/src/data/channel-deletion.ts";
 import { shouldRunDailyGc } from "../worker/src/index.js";
 
@@ -233,15 +232,11 @@ test("伪造签名、错误目标群、过期信封不能接收；管理 API 不
   assert.equal(b.count("messages"), 0);
 });
 
-test("跨桥不扩散 Telegram/其他外部消息，带附件整条排除；回复仅正文", async () => {
+test("跨桥不扩散其他外部消息，带附件整条排除；回复仅正文", async () => {
   const { a, b, id, send } = await pair();
-  await insertExternalMessage(a.env, { channelId: 2, content: "Telegram 入站", source: "telegram",
+  await insertExternalMessage(a.env, { channelId: 2, content: "外部入站", source: "telegram",
     sourceMessageId: "-1:123", externalSender: { id: "123", displayName: "TG" } });
   assert.equal(a.count("bridge_outbox"), 0);
-  const deniedEnv = { get DB() { throw new Error("不得读取 Telegram 配置"); } };
-  for (const source of ["telegram", "instance-bridge", "unknown"]) {
-    await forwardEdgeChatMessageToTelegram(deniedEnv, { room: { id: 2, kind: "private" }, message: { source, sender: { kind: "external" } } });
-  }
   a.db.run("INSERT INTO uploaded_files (object_key, owner_user_id) VALUES ('1/doc', 1)");
   await local(a, "附件说明", { attachment: { key: "1/doc", name: "doc", type: "text/plain", size: 1 } });
   assert.equal(a.count("bridge_outbox"), 0);

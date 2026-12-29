@@ -22,9 +22,12 @@ import {
 } from '../worker/src/integrations/notification-channels/channels.js';
 import {
 	buildNotificationContent,
+	normalizeFallbackOrigin,
+	resolveSiteLink,
 	sendBark,
 	sendNtfy,
 	sendNotifyMe,
+	sendTelegram,
 	sendWebhook,
 } from '../worker/src/integrations/notification-channels/send.js';
 
@@ -116,6 +119,15 @@ test('配置：脱敏只露前 4 位，合并时留空或掩码保留旧值', ()
 		{ key: 'brand-new-key-9', encryptKey: '1234567890123456', sound: 'bell' },
 	);
 	assert.deepEqual(unmaskConfig('bark', { key: '' }, {}), {});
+	assert.deepEqual(
+		maskConfig('telegram', { botToken: '123456:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', chatId: '123456789' }),
+		{ botToken: '1234******', chatId: '123456789' },
+	);
+	assert.deepEqual(
+		unmaskConfig('telegram', { botToken: '1234******', chatId: '987654321' }, { botToken: '123456:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', chatId: '123456789' }),
+		{ botToken: '123456:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', chatId: '987654321' },
+	);
+	assert.deepEqual(unmaskConfig('telegram', { botToken: '' }, {}), {});
 });
 
 test('配置：各通道校验与归一化', () => {
@@ -135,6 +147,12 @@ test('配置：各通道校验与归一化', () => {
 	assert.equal(validateChannelConfig('webhook', { url: 'https://example.com/hook', retry: 3 }, true).retry, 3);
 	assert.throws(() => validateChannelConfig('webhook', { url: 'http://192.168.1.1/hook' }, true), /不能使用 IP 地址/);
 	assert.throws(() => validateChannelConfig('webhook', { url: '' }, true), /Webhook 地址不正确/);
+	assert.deepEqual(validateChannelConfig('telegram', { botToken: '123456:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', chatId: '123456789' }, true), {
+		botToken: '123456:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', chatId: '123456789',
+	});
+	assert.throws(() => validateChannelConfig('telegram', { botToken: 'not-a-token', chatId: '123456789' }, true), /Bot Token 不正确/);
+	assert.throws(() => validateChannelConfig('telegram', { botToken: '123456:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', chatId: 'abc' }, true), /Chat ID 不正确/);
+	assert.deepEqual(validateChannelConfig('telegram', { botToken: '', chatId: '' }, false), { botToken: '', chatId: '' });
 	assert.throws(() => validateChannelConfig('unknown', {}, true), /未知的提醒通道/);
 });
 
@@ -151,7 +169,7 @@ test('内容：标题 + 8 字符预览 + 站内链接，Webhook 只含最小字�
 	});
 	assert.equal(content.title, 'Alice');
 	assert.equal(content.preview, '你好世界这是一条…');
-	assert.equal(content.body, '你好世界这是一条…\n[有附件，请在站内查看]\n打开 EdgeChat 查看：https://chat.example.test/?notificationRoomKind=dm&notificationRoomId=10');
+	assert.equal(content.body, '你好世界这是一条…\n[有附件，请在站内查看]\n打开 SkyChat 查看：https://chat.example.test/?notificationRoomKind=dm&notificationRoomId=10');
 	assert.deepEqual(content.webhook, {
 		sender: 'Alice',
 		room: 'Alice',
@@ -233,8 +251,22 @@ test('发送：ntfy 请求体与 Bearer token，不加密', async (t) => {
 	assert.equal(requests[0].init.headers.Authorization, 'Bearer tokentoken');
 	assert.deepEqual(JSON.parse(requests[0].init.body), {
 		topic: 'mytopic', title: 'Alice', message: 'hello', priority: 'high',
-		tags: ['edgechat'], click: 'https://chat.example.test/',
+		tags: ['skychat'], click: 'https://chat.example.test/',
 	});
+});
+
+test('发送：Telegram 用自己的 Bot 发给自己的 Chat ID，失败时报错', async (t) => {
+	const requests = mockFetch(t, (n) => n === 1
+		? Response.json({ ok: true })
+		: new Response('Forbidden: bot was blocked by the user', { status: 403 }));
+	await sendTelegram({ botToken: '123456:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', chatId: '123456789' }, 'Alice', '你好世界这是一条…');
+	assert.equal(requests.length, 1);
+	assert.equal(requests[0].url, 'https://api.telegram.org/bot123456:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/sendMessage');
+	assert.deepEqual(JSON.parse(requests[0].init.body), { chat_id: '123456789', text: 'Alice\n你好世界这是一条…' });
+	await assert.rejects(
+		() => sendTelegram({ botToken: '123456:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', chatId: '123456789' }, 'Alice', 'hi'),
+		/status: 403/,
+	);
 });
 
 test('发送：Webhook 按重试次数重发，耗尽后抛错', async (t) => {
@@ -262,7 +294,7 @@ test('API：读取默认全关，保存后密钥脱敏，掩码提交保留旧�
 	const { request } = await harness();
 	const empty = await request('/me/notifications');
 	assert.equal(empty.status, 200);
-	assert.deepEqual(empty.payload.channels.map((c) => c.channel), ['bark', 'notifyme', 'ntfy', 'webhook']);
+	assert.deepEqual(empty.payload.channels.map((c) => c.channel), ['bark', 'notifyme', 'ntfy', 'webhook', 'telegram']);
 	assert.ok(empty.payload.channels.every((c) => c.status === 0));
 	assert.deepEqual(empty.payload.channels[0].config, { key: '', encryptKey: '', sound: 'minuet' });
 
@@ -301,7 +333,7 @@ test('API：校验失败返回 400，测试接口失败返回 ok:false 不抛错
 
 	const unknown = await request('/me/notifications', {
 		method: 'PUT',
-		body: { channels: [{ channel: 'telegram', status: 1, config: {} }] },
+		body: { channels: [{ channel: 'signal', status: 1, config: {} }] },
 	});
 	assert.equal(unknown.status, 400);
 	assert.match(unknown.payload.error, /未知的提醒通道/);
@@ -314,13 +346,40 @@ test('API：校验失败返回 400，测试接口失败返回 ok:false 不抛错
 	assert.deepEqual(failed.payload.ok, false);
 	assert.match(failed.payload.error, /Webhook 推送失败/);
 
-	const noChannel = await request('/me/notifications/test', { method: 'POST', body: { channel: 'telegram' } });
+	const noChannel = await request('/me/notifications/test', { method: 'POST', body: { channel: 'signal' } });
 	assert.deepEqual(noChannel.payload, { ok: false, error: '未知的提醒通道' });
 
 	// 未配必填项时测试接口同样返回 ok:false。
 	const missing = await request('/me/notifications/test', { method: 'POST', body: { channel: 'ntfy' } });
 	assert.equal(missing.payload.ok, false);
 	assert.match(missing.payload.error, /ntfy topic 不正确/);
+});
+
+test('API：Telegram 通道保存后 Token 脱敏、Chat ID 明文，测试发送用原值', async (t) => {
+	const { request } = await harness();
+	const saved = await request('/me/notifications', {
+		method: 'PUT',
+		body: { channels: [{ channel: 'telegram', status: 1, config: { botToken: '123456:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', chatId: '123456789' } }] },
+	});
+	assert.equal(saved.status, 200);
+	const telegram = saved.payload.channels.find((c) => c.channel === 'telegram');
+	assert.equal(telegram.status, 1);
+	assert.equal(telegram.config.botToken, '1234******');
+	assert.equal(telegram.config.chatId, '123456789');
+
+	// 脱敏值提交后，库里仍是原始 Token：测试接口发出的请求必须用原值。
+	const requests = mockFetch(t, (n) => n === 1
+		? Response.json({ ok: true })
+		: new Response('Forbidden: bot was blocked by the user', { status: 403 }));
+	const tested = await request('/me/notifications/test', { method: 'POST', body: { channel: 'telegram' } });
+	assert.deepEqual(tested.payload, { ok: true });
+	assert.equal(requests[0].url, 'https://api.telegram.org/bot123456:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/sendMessage');
+	assert.deepEqual(JSON.parse(requests[0].init.body), { chat_id: '123456789', text: 'SkyChat 测试通知\n这是一条测试通知，说明该通道已接通。\n打开 SkyChat 查看：https://edgechat.test' });
+
+	// Bot API 报错时测试接口返回 ok:false，不抛错。
+	const failed = await request('/me/notifications/test', { method: 'POST', body: { channel: 'telegram' } });
+	assert.equal(failed.payload.ok, false);
+	assert.match(failed.payload.error, /status: 403/);
 });
 
 test('API：管理员通知服务器读写走 RBAC，空值恢复默认', async () => {
@@ -331,6 +390,7 @@ test('API：管理员通知服务器读写走 RBAC，空值恢复默认', async 
 		barkServer: 'https://api.day.app',
 		notifymeServer: 'https://notifyme-server.wzn556.top',
 		ntfyServer: 'https://ntfy.sh',
+		siteUrl: '',
 	});
 
 	const forbidden = await request('/admin/notification-servers');
@@ -338,18 +398,26 @@ test('API：管理员通知服务器读写走 RBAC，空值恢复默认', async 
 
 	const saved = await request('/admin/notification-servers', {
 		token: admin.token, method: 'PUT',
-		body: { barkServer: 'https://bark.example.test/', notifymeServer: 'https://notifyme.example.test' },
+		body: { barkServer: 'https://bark.example.test/', notifymeServer: 'https://notifyme.example.test', siteUrl: 'bfk.de5.net' },
 	});
 	assert.equal(saved.status, 200);
 	assert.equal(saved.payload.barkServer, 'https://bark.example.test');
 	assert.equal(saved.payload.notifymeServer, 'https://notifyme.example.test');
 	assert.equal(saved.payload.ntfyServer, 'https://ntfy.sh');
+	assert.equal(saved.payload.siteUrl, 'https://bfk.de5.net');
 
 	const invalid = await request('/admin/notification-servers', {
 		token: admin.token, method: 'PUT',
 		body: { ntfyServer: 'not a url with spaces' },
 	});
 	assert.equal(invalid.status, 400);
+
+	const invalidSiteUrl = await request('/admin/notification-servers', {
+		token: admin.token, method: 'PUT',
+		body: { siteUrl: 'not a url with spaces' },
+	});
+	assert.equal(invalidSiteUrl.status, 400);
+	assert.match(invalidSiteUrl.payload.error, /推送链接地址不正确/);
 
 	const reset = await request('/admin/notification-servers', {
 		token: admin.token, method: 'PUT',
@@ -411,6 +479,154 @@ test('触发：DM 全推、群聊仅 @ 推、普通群聊不推', async (t) => {
 	assert.equal(requests.length, 4);
 });
 
+test('触发：Telegram 个人通道 DM 全推、1 分钟内节流', async (t) => {
+	const database = new SQL.Database();
+	t.after(() => database.close());
+	database.exec(schema);
+	for (const [id, name] of [[1, 'alice'], [2, 'bob']]) {
+		database.run(
+			'INSERT INTO users (id, username, display_name, password_hash, password_salt) VALUES (?, ?, ?, ?, ?)',
+			[id, name, name, 'hash', 'salt'],
+		);
+	}
+	database.run("INSERT INTO channels (id, kind, name) VALUES (10, 'dm', '')");
+	database.run('INSERT INTO channel_members (channel_id, user_id) VALUES (10, 1), (10, 2)');
+	database.run(`INSERT INTO user_notification_channels (user_id, channel, status, config) VALUES
+		(2, 'telegram', 1, '{"botToken":"123456:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","chatId":"123456789"}')`);
+	const env = { DB: createD1Adapter(database), SESSIONS: createKvAdapter() };
+	const requests = mockFetch(t, () => Response.json({ ok: true }));
+	const message = () => ({
+		id: 5,
+		content: '你好世界这是一条很长的测试消息内容',
+		mentionUserIds: [],
+		sender: { displayName: 'Alice' },
+		attachment: null,
+		createdAt: '2026-12-29 00:00:00',
+	});
+
+	await projectUnreadMessage(env, { room: { id: 10, kind: 'dm', name: '' }, senderId: 1, message: message() });
+	assert.equal(requests.length, 1);
+	assert.equal(requests[0].url, 'https://api.telegram.org/bot123456:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/sendMessage');
+	assert.deepEqual(JSON.parse(requests[0].init.body), { chat_id: '123456789', text: 'Alice\n你好世界这是一条…' });
+
+	// 1 分钟内同一收件人同一通道只打扰一次：第二条私信不再外发。
+	await projectUnreadMessage(env, { room: { id: 10, kind: 'dm', name: '' }, senderId: 1, message: message() });
+	assert.equal(requests.length, 1);
+});
+
+test('触发：推送链接已配时各通道 payload 带该地址', async (t) => {
+	const database = new SQL.Database();
+	t.after(() => database.close());
+	database.exec(schema);
+	for (const [id, name] of [[1, 'alice'], [2, 'bob']]) {
+		database.run(
+			'INSERT INTO users (id, username, display_name, password_hash, password_salt) VALUES (?, ?, ?, ?, ?)',
+			[id, name, name, 'hash', 'salt'],
+		);
+	}
+	database.run("INSERT INTO channels (id, kind, name) VALUES (10, 'dm', '')");
+	database.run('INSERT INTO channel_members (channel_id, user_id) VALUES (10, 1), (10, 2)');
+	database.run("INSERT INTO site_settings (setting_key, setting_value) VALUES ('notify_site_url', 'https://chat.example.test')");
+	database.run(`INSERT INTO user_notification_channels (user_id, channel, status, config) VALUES
+		(2, 'bark', 1, '{"key":"testkey123","sound":"minuet"}'),
+		(2, 'notifyme', 1, '{"uuid":"uuid-1234"}'),
+		(2, 'ntfy', 1, '{"topic":"mytopic"}'),
+		(2, 'telegram', 1, '{"botToken":"123456:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","chatId":"123456789"}')`);
+	const env = { DB: createD1Adapter(database), SESSIONS: createKvAdapter() };
+	const requests = mockFetch(t, () => Response.json({ ok: true }));
+	const message = {
+		id: 5,
+		content: '你好世界这是一条很长的测试消息内容',
+		mentionUserIds: [],
+		sender: { displayName: 'Alice' },
+		attachment: null,
+		createdAt: '2026-12-29 00:00:00',
+	};
+	const deepLink = 'https://chat.example.test/?notificationRoomKind=dm&notificationRoomId=10';
+
+	await projectUnreadMessage(env, { room: { id: 10, kind: 'dm', name: '' }, senderId: 1, message });
+	assert.equal(requests.length, 4);
+	const byUrl = Object.fromEntries(requests.map((request) => [request.url, JSON.parse(request.init.body)]));
+	assert.equal(byUrl['https://api.day.app/push'].url, deepLink);
+	assert.equal(byUrl['https://api.day.app/push'].body, `你好世界这是一条…\n打开 SkyChat 查看：${deepLink}`);
+	assert.equal(byUrl['https://notifyme-server.wzn556.top'].data.data.actionType, '1');
+	assert.equal(byUrl['https://notifyme-server.wzn556.top'].data.data.action, deepLink);
+	assert.equal(byUrl['https://ntfy.sh'].click, deepLink);
+	assert.equal(byUrl['https://api.telegram.org/bot123456:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/sendMessage'].text,
+		`Alice\n你好世界这是一条…\n打开 SkyChat 查看：${deepLink}`);
+});
+
+test('触发：推送链接未配时回退到请求 origin，再没有就不带链接', async (t) => {
+	const database = new SQL.Database();
+	t.after(() => database.close());
+	database.exec(schema);
+	for (const [id, name] of [[1, 'alice'], [2, 'bob']]) {
+		database.run(
+			'INSERT INTO users (id, username, display_name, password_hash, password_salt) VALUES (?, ?, ?, ?, ?)',
+			[id, name, name, 'hash', 'salt'],
+		);
+	}
+	database.run("INSERT INTO channels (id, kind, name) VALUES (10, 'dm', '')");
+	database.run('INSERT INTO channel_members (channel_id, user_id) VALUES (10, 1), (10, 2)');
+	database.run(`INSERT INTO user_notification_channels (user_id, channel, status, config) VALUES
+		(2, 'bark', 1, '{"key":"testkey123","sound":"minuet"}')`);
+	const env = { DB: createD1Adapter(database), SESSIONS: createKvAdapter() };
+	const requests = mockFetch(t, () => Response.json({}));
+	const message = {
+		id: 5,
+		content: '你好世界这是一条很长的测试消息内容',
+		mentionUserIds: [],
+		sender: { displayName: 'Alice' },
+		attachment: null,
+		createdAt: '2026-12-29 00:00:00',
+	};
+
+	// 回退 origin 可用：深链取该 origin。
+	await projectUnreadMessage(env, { room: { id: 10, kind: 'dm', name: '' }, senderId: 1, message, origin: 'https://chat.example.test/' });
+	assert.equal(requests.length, 1);
+	assert.equal(JSON.parse(requests[0].init.body).url, 'https://chat.example.test/?notificationRoomKind=dm&notificationRoomId=10');
+
+	// origin 是 DO 内部地址时不带链接；没有 origin 时也不带链接。
+	database.run("UPDATE user_notification_channels SET last_notified_at = '1970-01-01 00:00:00'");
+	await projectUnreadMessage(env, { room: { id: 10, kind: 'dm', name: '' }, senderId: 1, message, origin: 'https://cfchat.internal/client-action' });
+	assert.equal(requests.length, 2);
+	assert.equal(JSON.parse(requests[1].init.body).url, undefined);
+	assert.equal(JSON.parse(requests[1].init.body).body, '你好世界这是一条…');
+
+	database.run("UPDATE user_notification_channels SET last_notified_at = '1970-01-01 00:00:00'");
+	await projectUnreadMessage(env, { room: { id: 10, kind: 'dm', name: '' }, senderId: 1, message });
+	assert.equal(requests.length, 3);
+	assert.equal(JSON.parse(requests[2].init.body).url, undefined);
+});
+
+test('推送链接解析：配置优先、origin 回退、非法 origin 滤掉', () => {
+	const room = { id: 10, kind: 'dm' };
+	assert.equal(
+		resolveSiteLink({ siteUrl: 'https://chat.example.test', fallbackOrigin: 'https://other.example.test', room }),
+		'https://chat.example.test/?notificationRoomKind=dm&notificationRoomId=10',
+	);
+	assert.equal(
+		resolveSiteLink({ siteUrl: 'bfk.de5.net', room }),
+		'https://bfk.de5.net/?notificationRoomKind=dm&notificationRoomId=10',
+	);
+	assert.equal(
+		resolveSiteLink({ siteUrl: '', fallbackOrigin: 'https://chat.example.test/', room }),
+		'https://chat.example.test/?notificationRoomKind=dm&notificationRoomId=10',
+	);
+	assert.equal(
+		resolveSiteLink({ siteUrl: 'https://chat.example.test' }),
+		'https://chat.example.test',
+	);
+	assert.equal(resolveSiteLink({ siteUrl: '', fallbackOrigin: '', room }), '');
+	assert.equal(resolveSiteLink({}), '');
+	assert.equal(normalizeFallbackOrigin('https://chat.example.test/some/path'), 'https://chat.example.test');
+	assert.equal(normalizeFallbackOrigin('http://chat.example.test'), '');
+	assert.equal(normalizeFallbackOrigin('https://cfchat.internal/client-action'), '');
+	assert.equal(normalizeFallbackOrigin('https://localhost:8787'), '');
+	assert.equal(normalizeFallbackOrigin('not a url'), '');
+	assert.equal(normalizeFallbackOrigin(''), '');
+});
+
 test('触发：投影注入可替换通知渠道，条件不变', async () => {
 	const calls = [];
 	const project = createUnreadProjection({
@@ -418,7 +634,6 @@ test('触发：投影注入可替换通知渠道，条件不变', async () => {
 		async countMentions() { return 0; },
 		async listMemberIds() { return [1, 2]; },
 		async notifyInbox() {},
-		async enqueueNotification() {},
 		async notifyChannels(_env, args) { calls.push(args); },
 	});
 	await project({ DB: {} }, {

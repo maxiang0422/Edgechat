@@ -7,7 +7,7 @@
 在仓库 `Settings → Secrets and variables → Actions → Secrets` 添加一个 `EDGECHAT_S3`，值为：
 
 ```json
-{"endpoint":"https://s3.example.com","bucket":"edgechat","accessKeyId":"YOUR_ACCESS_KEY","secretAccessKey":"YOUR_SECRET_KEY"}
+{"endpoint":"https://s3.example.com","bucket":"skychat","accessKeyId":"YOUR_ACCESS_KEY","secretAccessKey":"YOUR_SECRET_KEY"}
 ```
 
 将示例替换为服务商提供的 HTTPS S3 Endpoint、**已有桶名**和密钥，再运行 `00 Deploy Worker`。工作流会跳过 R2 的开通检查与创建，通过 Wrangler Secret 注入配置，不删除任何旧桶。无需修改 `wrangler.example.toml`，也不用为 S3 额外授予 Cloudflare R2 权限。

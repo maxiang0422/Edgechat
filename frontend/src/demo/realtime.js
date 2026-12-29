@@ -5,7 +5,6 @@ import {
 	getDemoDirectMessageBlockStatus,
 	roomKey
 } from './state.js';
-import { isGroupChannelKind } from '../../../shared/group-channel.ts';
 
 const roomSockets = new Map();
 const inboxSockets = new Set();
@@ -19,38 +18,6 @@ function publishRoom(kind, roomId, payload) {
   for (const socket of sockets) emit(socket, payload);
 }
 
-function publishInbox(kind, roomId, message, { incrementUnread = false } = {}) {
-  const room = kind === 'dm'
-    ? demoState.dms.find((dm) => Number(dm.id) === Number(roomId))
-    : demoState.channels.find((channel) => Number(channel.id) === Number(roomId));
-  if (room && incrementUnread) {
-    room.unreadCount = Number(room.unreadCount || 0) + 1;
-  }
-  const mentionsMe = (message.mentionUserIds || []).includes(Number(demoState.session.userId));
-  const replyToMe = message.replyTo?.sender?.kind !== 'external'
-    && Number(message.replyTo?.sender?.id) === Number(demoState.session.userId);
-  if (room && incrementUnread && (mentionsMe || replyToMe)) {
-    room.mentionUnreadCount = Number(room.mentionUnreadCount || 0) + 1;
-  }
-  const payload = {
-    type: 'room_message',
-    room: {
-      kind,
-      id: Number(roomId),
-      name: kind === 'dm' ? room?.otherUser?.displayName : room?.name
-    },
-    messageId: message.id,
-    createdAt: message.createdAt,
-    unreadCount: Number(room?.unreadCount || 0),
-    mentionUnreadCount: Number(room?.mentionUnreadCount || 0),
-    mentionsMe,
-    replyToMe,
-    contentPreview: message.content,
-    sender: cloneDemo(message.sender)
-  };
-  for (const socket of inboxSockets) emit(socket, payload);
-}
-
 function currentSender() {
   return {
     id: demoState.session.userId,
@@ -60,23 +27,6 @@ function currentSender() {
     kind: 'user',
     source: 'edgechat'
   };
-}
-
-function telegramSender() {
-  return {
-    id: 'telegram:-1002345678901:demo',
-    username: '',
-    displayName: demoState.copy.telegramMember,
-    avatarUrl: '',
-    kind: 'external',
-    source: 'telegram'
-  };
-}
-
-function hasEnabledTelegramMapping(kind, roomId) {
-  return isGroupChannelKind(kind) && demoState.telegram.mappings.some(
-    (mapping) => Number(mapping.channelId) === Number(roomId) && mapping.enabled
-  );
 }
 
 function handleRoomFrame(socket, frame) {
@@ -111,22 +61,6 @@ function handleRoomFrame(socket, frame) {
     });
     if (payload.clientMessageId) message.clientMessageId = payload.clientMessageId;
     publishRoom(socket.kind, socket.roomId, { type: 'message', message: cloneDemo(message) });
-
-    if (hasEnabledTelegramMapping(socket.kind, socket.roomId)) {
-      globalThis.setTimeout(() => {
-        const reply = createDemoMessage({
-          kind: socket.kind,
-          roomId: socket.roomId,
-	        content: demoState.copy.telegramAutoReply,
-	        attachment: null,
-	        sender: telegramSender(),
-	        mentionUserIds: [],
-	        replyMessageId: message.id
-        });
-        publishRoom(socket.kind, socket.roomId, { type: 'message', message: cloneDemo(reply) });
-        publishInbox(socket.kind, socket.roomId, reply, { incrementUnread: true });
-      }, 650);
-    }
     return;
   }
 

@@ -1,9 +1,9 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">EdgeChat Web</string>
-    <string name="title_activity_main">EdgeChat Web</string>
+    <string name="app_name">SkyChat Web</string>
+    <string name="title_activity_main">SkyChat Web</string>
     <string name="package_name">com.edgechat.web</string>
     <string name="custom_url_scheme">com.edgechat.web</string>
     <string name="notification_channel_name">聊天消息</string>
-    <string name="notification_channel_description">EdgeChat 新消息与提及通知</string>
+    <string name="notification_channel_description">SkyChat 新消息与提及通知</string>
 </resources>

@@ -8,67 +8,53 @@ import zhTW from '../frontend/src/locales/zh-TW.js';
 const readFrontend = (path) =>
   readFileSync(new URL(`../frontend/src/${path}`, import.meta.url), 'utf8');
 
-test('个人设置页将 Telegram 通知交给独立组件维护', () => {
+test('个人设置页不再挂载 Telegram 通知组件，推送通知由 NotificationChannelsSettings 维护', () => {
   const page = readFrontend('pages/SettingsPage.vue');
 
-  assert.match(page, /import TelegramNotificationSettings from/);
-  assert.match(page, /<TelegramNotificationSettings class="settings-section" \/>/);
-  assert.doesNotMatch(page, /telegramNotifications|createTelegramNotificationLink|isDemoMode/);
+  assert.match(page, /import NotificationChannelsSettings from/);
+  assert.match(page, /<NotificationChannelsSettings class="settings-section" \/>/);
+  assert.doesNotMatch(page, /TelegramNotificationSettings/);
+  assert.doesNotMatch(page, /telegramNotifications|createTelegramNotificationLink/);
 });
 
-test('Telegram 通知设置覆盖加载、未绑定、等待与已绑定状态', () => {
-  const component = readFrontend('components/settings/TelegramNotificationSettings.vue');
+test('个人推送通知包含 Telegram 通道：Bot Token + Chat ID + 设置提示', () => {
+  const component = readFrontend('components/settings/NotificationChannelsSettings.vue');
 
-  for (const method of [
-    'telegramNotifications',
-    'createTelegramNotificationLink',
-    'updateTelegramNotifications',
-    'disconnectTelegramNotifications'
-  ]) {
-    assert.match(component, new RegExp(`api\\.${method}\\(`));
-  }
-
-  assert.match(component, /v-if="loading"/);
-  assert.match(component, /v-else-if="telegramNotifications\?\.available"/);
-  assert.match(component, /v-if="telegramNotifications\.connected"/);
-  assert.match(component, /v-else-if="telegramLink"/);
-  assert.match(component, /target="_blank"/);
-  assert.match(component, /rel="noopener noreferrer"/);
-  assert.match(component, /v-model="telegramNotifications\.dmEnabled"/);
-  assert.match(component, /v-model="telegramNotifications\.mentionEnabled"/);
-  assert.equal((component.match(/:disabled="telegramBusy"/g) || []).length, 5);
-  assert.match(component, /onBeforeUnmount\(stopPolling\)/);
-  assert.match(component, /if \(telegramPoll\) clearInterval\(telegramPoll\)/);
+  assert.match(component, /'bark', 'notifyme', 'ntfy', 'webhook', 'telegram'/);
+  assert.match(component, /telegram: 'Telegram'/);
+  assert.match(component, /configOf\('telegram'\)\.botToken/);
+  assert.match(component, /configOf\('telegram'\)\.chatId/);
+  assert.match(component, /t\('settings\.notifyTelegramBotToken'\)/);
+  assert.match(component, /t\('settings\.notifyTelegramChatId'\)/);
+  assert.match(component, /t\('settings\.notifyTelegramHint'\)/);
+  // 测试发送复用每通道的测试接口，不另起接口。
+  assert.match(component, /testChannel\(name\)/);
+  assert.match(component, /api\.testUserNotification/);
 });
 
-test('Telegram 通知控件复用项目按钮并在窄屏纵向排列', () => {
-  const component = readFrontend('components/settings/TelegramNotificationSettings.vue');
-
-  assert.match(component, /<UiButton/);
-  assert.match(component, /class="ui-button ui-button--default ui-button--sm telegram-open-link"/);
-  assert.match(component, /class="telegram-switch"/);
-  assert.match(component, /input:focus-visible \+ span/);
-  assert.match(component, /@media \(max-width: 420px\)/);
-  assert.match(component, /\.telegram-actions > \*,/);
-  assert.doesNotMatch(component, /<button(?:\s|>)/);
-});
-
-test('Telegram 状态文案在三种语言中完整且操作名称保持简洁', () => {
+test('个人 Telegram 推送的设置提示文案在三种语言中完整', () => {
   for (const locale of [zhCN, zhTW, enUS]) {
     for (const key of [
-      'settings.telegramStatusLoading',
-      'settings.telegramStatusUnavailable',
-      'settings.telegramStatusDisconnected',
-      'settings.telegramStatusWaiting',
-      'settings.telegramStatusConnected',
-      'settings.telegramConnectedSuccess',
-      'settings.telegramLinkExpired'
+      'settings.notifyTelegramBotToken',
+      'settings.notifyTelegramChatId',
+      'settings.notifyTelegramHint'
     ]) {
-      assert.ok(locale[key]);
+      assert.ok(locale[key], key);
     }
+    assert.match(locale['settings.notifyTelegramHint'], /@BotFather/);
+    assert.match(locale['settings.notifyTelegramHint'], /@userinfobot/);
   }
 
-  assert.equal(zhCN['settings.telegramOpen'], '打开 Telegram');
-  assert.equal(zhTW['settings.telegramOpen'], '開啟 Telegram');
-  assert.equal(enUS['settings.telegramOpen'], 'Open Telegram');
+  assert.equal(zhCN['settings.notifyTelegramBotToken'], 'Bot Token');
+  assert.equal(zhTW['settings.notifyTelegramBotToken'], 'Bot Token');
+  assert.equal(enUS['settings.notifyTelegramBotToken'], 'Bot token');
+});
+
+test('管理员 Bot 的个人 Telegram 通知文案已下线', () => {
+  for (const locale of [zhCN, zhTW, enUS]) {
+    for (const key of Object.keys(locale)) {
+      assert.doesNotMatch(key, /^settings\.telegram/, key);
+    }
+  }
+  assert.doesNotMatch(readFrontend('api.js'), /telegramNotifications|createTelegramNotificationLink|updateTelegramNotifications|disconnectTelegramNotifications/);
 });

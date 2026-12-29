@@ -72,7 +72,6 @@ function addRelatedRecords(database, id) {
 	database.run("INSERT INTO message_reads (channel_id, user_id, last_read_message_id) VALUES (?, 2, ?)", [id, messageId]);
 	database.run("INSERT INTO channel_pins (channel_id, message_id, pinned_by) VALUES (?, ?, 1)", [id, messageId]);
 	database.run("INSERT INTO message_event_compaction (channel_id, compacted_through) VALUES (?, 1)", [id]);
-	database.run("INSERT INTO telegram_mappings (channel_id, telegram_chat_id) VALUES (?, '-123')", [id]);
 }
 
 for (const kind of ["public", "private"]) {
@@ -89,7 +88,7 @@ for (const kind of ["public", "private"]) {
 			const path = admin ? `/api/admin/channels/${id}` : `/api/channels/${id}`;
 			assert.equal((await harness.request(path, "DELETE")).status, 200);
 			assert.equal(count(database, "channels", `id = ${id}`), 0);
-			for (const table of ["messages", "channel_members", "message_reads", "channel_pins", "message_events", "message_event_compaction", "telegram_mappings"]) {
+			for (const table of ["messages", "channel_members", "message_reads", "channel_pins", "message_events", "message_event_compaction"]) {
 				assert.equal(count(database, table, `channel_id = ${id}`), 0, table);
 			}
 			assert.equal(count(database, "pending_r2_delete"), 2);

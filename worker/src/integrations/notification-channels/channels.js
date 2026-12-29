@@ -1,7 +1,7 @@
 // 个人提醒通道的纯逻辑（校验、归一化、脱敏、请求体拼装）：不依赖数据库和网络，
 // 可以单独用 node --test 测。带副作用的发送逻辑在 send.js 里。
 // 校验与脱敏规则照抄 cloud-mail 的 user-notify-channels.js，
-// 只改两处 Edgechat 自己的约定：开关 1 = 开启、0 = 关闭；
+// 只改两处 SkyChat 自己的约定：开关 1 = 开启、0 = 关闭；
 // NotifyMe / ntfy 的 server 留空时用管理员配的全局服务器，不在保存时写死默认值。
 
 import { isValidAesKey } from './crypto.js';
@@ -9,8 +9,8 @@ import { isValidAesKey } from './crypto.js';
 const MASK = '******';
 export const NOTIFY_MASK = MASK;
 
-export const NOTIFY_CHANNELS = ['bark', 'notifyme', 'ntfy', 'webhook'];
-// 开关沿用 Edgechat 现有 Telegram 的约定：1 = 开，0 = 关（与 cloud-mail 的 0 = 开相反）。
+export const NOTIFY_CHANNELS = ['bark', 'notifyme', 'ntfy', 'webhook', 'telegram'];
+// 开关沿用 SkyChat 现有 Telegram 的约定：1 = 开，0 = 关（与 cloud-mail 的 0 = 开相反）。
 export const NOTIFY_STATUS = { OPEN: 1, CLOSE: 0 };
 
 // Bark 声音列表：照抄 web-push-worker.js 的 BARK_SOUNDS（文件实际 32 个）。
@@ -29,11 +29,13 @@ export function normalizeBarkSound(sound) {
 }
 
 // 各通道配置里算密钥的字段：读接口只返回脱敏后的值，前端留空或原样提交都表示“不改”。
+// Telegram 只脱敏 botToken；chatId 是公开的对话标识（@userinfobot 可查），明文返回。
 const SECRET_FIELDS = {
 	bark: ['key', 'encryptKey'],
 	notifyme: ['uuid', 'encryptKey'],
 	ntfy: ['token'],
-	webhook: ['secret']
+	webhook: ['secret'],
+	telegram: ['botToken']
 };
 
 function maskValue(value) {
@@ -188,6 +190,25 @@ export function validateChannelConfig(channel, config, enabled) {
 			}
 			if (isIpHost(normalized.url)) {
 				throw new Error('Webhook 不能使用 IP 地址，请填写域名');
+			}
+		}
+		return normalized;
+	}
+
+	if (channel === 'telegram') {
+		// 个人 Telegram 通道：用户填自己的 Bot Token 和 Chat ID，不用管理员配置。
+		// Bot Token 形如 <数字 id>:<35 位字符>（@BotFather 发的）；Chat ID 是与自己机器人
+		// 对话的数字 id（@userinfobot 可查，群聊为负数，个人为正数）。
+		const normalized = {
+			botToken: String(raw.botToken || '').trim(),
+			chatId: String(raw.chatId || '').trim()
+		};
+		if (enabled) {
+			if (!/^\d{5,20}:[A-Za-z0-9_-]{30,40}$/.test(normalized.botToken)) {
+				throw new Error('Telegram Bot Token 不正确，请在 @BotFather 复制完整的 Token');
+			}
+			if (!/^-?\d{5,20}$/.test(normalized.chatId)) {
+				throw new Error('Telegram Chat ID 不正确，应为纯数字（个人为正数，群聊为负数）');
 			}
 		}
 		return normalized;

@@ -11,7 +11,7 @@ if [ -z "$ADMIN_PASSWORD" ]; then
     exit 1
 fi
 
-echo "启动 Edgechat Docker 容器..."
+echo "启动 SkyChat Docker 容器..."
 docker compose up -d --build
 
 echo "等待 Worker 健康检查..."
@@ -48,7 +48,7 @@ docker compose exec -T edgechat \
 echo "管理员账户已就绪：$ADMIN_USERNAME"
 
 echo ""
-echo "Edgechat 启动完成！"
+echo "SkyChat 启动完成！"
 echo ""
 echo "📱 访问地址："
 echo "   http://localhost:8788"

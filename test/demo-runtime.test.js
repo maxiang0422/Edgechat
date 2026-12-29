@@ -6,7 +6,7 @@ import {
   connectDemoRoomSocket
 } from '../frontend/src/demo/realtime.js';
 import { createDemoFixtures } from '../frontend/src/demo/fixtures.js';
-import { demoState, resetDemoState } from '../frontend/src/demo/state.js';
+import { resetDemoState } from '../frontend/src/demo/state.js';
 
 test('demo sample conversations follow the visitor language', () => {
   const english = createDemoFixtures('en-US');
@@ -25,18 +25,18 @@ test.beforeEach(() => {
   resetDemoState();
 });
 
-test('demo backend exposes chat, contacts, admin, storage and Telegram fixture data', async () => {
-	const [site, session, bootstrap, contacts, overview, storage, telegram] = await Promise.all([
+test('demo backend exposes chat, contacts, admin, storage and notification servers', async () => {
+	const [site, session, bootstrap, contacts, overview, storage, notifyServers] = await Promise.all([
     requestDemo('/site'),
     requestDemo('/auth/session'),
 		requestDemo('/bootstrap'),
 		requestDemo('/contacts'),
     requestDemo('/admin/overview'),
     requestDemo('/admin/storage/scan', { method: 'POST', body: '{}' }),
-    requestDemo('/admin/telegram')
+    requestDemo('/admin/notification-servers')
   ]);
 
-  assert.equal(site.site.siteName, 'EdgeChat Demo');
+  assert.equal(site.site.siteName, 'SkyChat Demo');
   assert.equal(session.session.isAdmin, true);
   assert.equal(bootstrap.channels.some((channel) => channel.isGeneral), true);
 	assert.equal(bootstrap.dms.length, 1);
@@ -49,12 +49,12 @@ test('demo backend exposes chat, contacts, admin, storage and Telegram fixture d
 	assert.equal(general.members.find((member) => member.id === 5).isDisabled, true);
   assert.equal(overview.stats.publicChannels + overview.stats.privateChannels, 4);
   assert.equal('channels' in overview, false);
-  assert.equal(storage.scannedObjects, 4);
-  assert.equal(storage.items.some((item) => item.ownerType === 'telegram'), true);
-  assert.equal(telegram.config.configured, true);
-  assert.equal(telegram.mappings[0].enabled, true);
-  assert.equal(telegram.channels.some((channel) => channel.kind === 'private'), true);
-  assert.equal(telegram.channels.every((channel) => channel.kind !== 'dm'), true);
+  assert.equal(storage.scannedObjects, 3);
+  assert.equal(storage.items.some((item) => item.ownerType === 'telegram'), false);
+  assert.equal(notifyServers.barkServer, 'https://api.day.app');
+  assert.equal(notifyServers.notifymeServer, 'https://notifyme-server.wzn556.top');
+  assert.equal(notifyServers.ntfyServer, 'https://ntfy.sh');
+  assert.equal(notifyServers.siteUrl, '');
 });
 
 test('demo backend keeps group and admin mutations in browser memory', async () => {
@@ -288,8 +288,9 @@ test('demo room socket persists pin, unpin and pinned-message deletion', async (
   socket.close();
 });
 
-test('Telegram replies increment the inbox unread projection', async () => {
+test('own messages do not increment the inbox unread projection', async () => {
   const inboxFrames = [];
+  const roomFrames = [];
   await requestDemo('/messages/read', {
     method: 'POST',
     body: { kind: 'public', roomId: 3 }
@@ -305,40 +306,8 @@ test('Telegram replies increment the inbox unread projection', async () => {
     roomSocket = connectDemoRoomSocket({
       kind: 'public',
       roomId: 3,
-      onMessage() {},
-      onStatus(event) {
-        if (event.status === 'open') resolve();
-      }
-    });
-  });
-
-  roomSocket.send(JSON.stringify({ type: 'send', content: 'Telegram 未读测试' }));
-  await new Promise((resolve) => setTimeout(resolve, 720));
-
-	  assert.equal(inboxFrames.at(-1).unreadCount, 1);
-	  assert.equal(inboxFrames.at(-1).mentionUnreadCount, 1);
-	  assert.equal(inboxFrames.at(-1).replyToMe, true);
-	  assert.equal(inboxFrames.at(-1).mentionsMe, false);
-  assert.equal(inboxFrames.at(-1).room.name, demoState.copy.telegramName);
-  roomSocket.close();
-  inboxSocket.close();
-});
-
-test('demo Telegram bridge accepts a private group mapping', async () => {
-  const state = await requestDemo('/admin/telegram/mappings', {
-    method: 'POST',
-    body: { channelId: 2, telegramChatId: '-1002345678902' }
-  });
-  assert.equal(state.mappings.at(-1).channelKind, 'private');
-
-  const frames = [];
-  let roomSocket;
-  await new Promise((resolve) => {
-    roomSocket = connectDemoRoomSocket({
-      kind: 'private',
-      roomId: 2,
       onMessage(frame) {
-        frames.push(JSON.parse(frame));
+        roomFrames.push(JSON.parse(frame));
       },
       onStatus(event) {
         if (event.status === 'open') resolve();
@@ -346,12 +315,13 @@ test('demo Telegram bridge accepts a private group mapping', async () => {
     });
   });
 
-  roomSocket.send(JSON.stringify({ type: 'send', content: '私有群桥接测试' }));
+  roomSocket.send(JSON.stringify({ type: 'send', content: '自己的消息不推未读' }));
   await new Promise((resolve) => setTimeout(resolve, 720));
 
-  assert.equal(
-    frames.some((frame) => frame.message?.sender?.source === 'telegram'),
-    true
-  );
+  assert.equal(roomFrames.some((frame) => frame.message?.content === '自己的消息不推未读'), true);
+  assert.equal(inboxFrames.length, 0);
+  const bootstrap = await requestDemo('/bootstrap');
+  assert.equal(bootstrap.channels.find((channel) => channel.id === 3).unreadCount, 0);
   roomSocket.close();
+  inboxSocket.close();
 });

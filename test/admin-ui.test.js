@@ -29,7 +29,7 @@ const userCreatorSource = read('../frontend/src/components/admin/AdminUserCreato
 const inviteManagerSource = read('../frontend/src/components/admin/RegistrationInviteManager.vue');
 const siteSource = read('../frontend/src/pages/AdminSitePage.vue');
 const siteAppearanceSource = read('../frontend/src/components/admin/AdminSiteAppearance.vue');
-const telegramSource = read('../frontend/src/pages/AdminTelegramPage.vue');
+const notificationsSource = read('../frontend/src/pages/AdminNotificationsPage.vue');
 const adminStyles = read('../frontend/src/styles/admin.css');
 const adminTokens = read('../frontend/src/styles/admin/tokens.css');
 const adminLayout = read('../frontend/src/styles/admin/layout.css');
@@ -63,7 +63,7 @@ test('生产 Web 跨入后台时发起真实文档请求，后台内部仍使用
 
 test('侧栏包含存储统计并移除消息查看入口', () => {
   assert.match(sidebarSource, /t\('admin\.sidebar\.brand'\)/);
-  for (const id of ['dashboard', 'users', 'storage', 'invites', 'telegram', 'site']) {
+  for (const id of ['dashboard', 'users', 'storage', 'invites', 'notifications', 'site']) {
     assert.match(navigationSource, new RegExp(`id: '${id}'`));
   }
   assert.match(navigationSource, /labelKey: 'admin\.nav\.createUser'/);
@@ -80,7 +80,7 @@ test('仪表盘独立置顶，业务分类与分隔线下的系统入口顺序�
   assert.deepEqual(adminNavigation.map((section) => section.items.map((item) => item.id)), [
     ['dashboard'],
     ['rbac', 'channels', 'users', 'invites'],
-    ['login-verification', 'telegram', 'instance-bridge'],
+    ['login-verification', 'notifications', 'instance-bridge'],
     ['site', 'storage', 'maintenance', 'stealth']
   ]);
   assert.equal(adminNavigation[0].labelKey, undefined);
@@ -251,16 +251,14 @@ test('仪表盘复用现有概况接口并只展示可验证统计', () => {
   assert.match(dashboardSource, /t\('dashboard\.systemOverview'\)/);
 });
 
-test('Telegram 互通页由管理员路由保护并统一管理公开与私有群组映射', () => {
-  assert.match(routerSource, /component: \(\) => import\('\.\/pages\/AdminTelegramPage\.vue'\)/);
-  assert.match(routerSource, /path: 'telegram'/);
-  assert.match(routerSource, /adminTitleKey: 'admin\.nav\.telegram'/);
-  assert.match(telegramSource, /api\.saveAdminTelegramConfig/);
-  assert.match(telegramSource, /api\.createAdminTelegramMapping/);
-  assert.match(telegramSource, /type="checkbox"/);
-  assert.match(telegramSource, /t\('telegram\.chatId'\)/);
-  assert.match(telegramSource, /t\('telegram\.edgechatGroup'\)/);
-  assert.match(telegramSource, /channel\.kind === 'private'/);
+test('推送通知页由管理员路由保护，只保留通知服务器面板', () => {
+  assert.match(routerSource, /component: \(\) => import\('\.\/pages\/AdminNotificationsPage\.vue'\)/);
+  assert.match(routerSource, /path: 'notifications'/);
+  assert.match(routerSource, /adminTitleKey: 'admin\.nav\.notifications'/);
+  assert.match(notificationsSource, /NotificationServersPanel/);
+  assert.match(notificationsSource, /t\('admin\.nav\.notifications'\)/);
+  assert.doesNotMatch(notificationsSource, /saveAdminTelegramConfig|createAdminTelegramMapping|telegram\.chatId|telegram\.edgechatGroup/);
+  assert.doesNotMatch(routerSource, /AdminTelegramPage|path: 'telegram'|admin\.nav\.telegram/);
 });
 
 test('仪表盘在中等桌面宽度提前重排且快捷入口文字保持完整', () => {
@@ -340,7 +338,7 @@ test('后台核心 Vue 文件保持在单一职责的可维护规模', () => {
     ['AdminDashboardPage', dashboardSource],
     ['AdminUsersPage', usersSource],
     ['AdminStoragePage', storageSource],
-    ['AdminTelegramPage', telegramSource],
+    ['AdminNotificationsPage', notificationsSource],
     ['AdminSitePage', siteSource]
   ]) {
     assert.ok(source.split('\n').length < 260, `${name} 不应重新膨胀为超大文件`);

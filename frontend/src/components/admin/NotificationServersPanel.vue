@@ -7,14 +7,15 @@ import UiSurface from '../ui/Surface.vue';
 import { t } from '../../i18n.js';
 import store from '../../store.js';
 
-// 通知服务器（第三个面板，与 Bot 连接 / 群组映射并列）：
-// Bark / NotifyMe / ntfy 的全局服务器地址。用户在个人配置里留空时用这里的地址；
-// Bark 没有个人服务器配置，只走这里。
+// 通知服务器（本页唯一面板）：
+// Bark / NotifyMe / ntfy 的全局服务器地址与推送链接（点通知打开的站点地址）。
+// 用户在个人配置里留空时用这里的地址；Bark 没有个人服务器配置，只走这里。
+// 推送链接留空时，发送按发送者本次请求的 origin 回退，再没有就不带链接。
 const loading = ref(false);
 const saving = ref(false);
 const error = ref('');
 const success = ref('');
-const servers = reactive({ barkServer: '', notifymeServer: '', ntfyServer: '' });
+const servers = reactive({ barkServer: '', notifymeServer: '', ntfyServer: '', siteUrl: '' });
 
 async function loadServers() {
   loading.value = true;
@@ -68,6 +69,11 @@ onMounted(loadServers);
         <span>{{ t('telegram.ntfyServer') }}</span>
         <input v-model.trim="servers.ntfyServer" type="url" autocomplete="off" placeholder="https://ntfy.sh" />
       </label>
+      <label class="field">
+        <span>{{ t('telegram.notificationSiteUrl') }}</span>
+        <input v-model.trim="servers.siteUrl" type="url" autocomplete="off" placeholder="https://chat.example.com" />
+        <small class="muted">{{ t('telegram.notificationSiteUrlHint') }}</small>
+      </label>
       <UiButton type="submit" :disabled="saving || loading">
         <Save :size="16" />
         {{ saving ? t('common.saving') : t('common.save') }}
@@ -85,6 +91,10 @@ onMounted(loadServers);
       <div class="telegram-webhook-row">
         <span>ntfy</span>
         <code>{{ servers.ntfyServer }}</code>
+      </div>
+      <div class="telegram-webhook-row">
+        <span>{{ t('telegram.notificationSiteUrl') }}</span>
+        <code>{{ servers.siteUrl }}</code>
       </div>
     </div>
   </UiSurface>

@@ -38,6 +38,14 @@ npx wrangler d1 execute DB --remote --config wrangler.toml --command "SELECT typ
 
 不能仅凭报错判断已全部回滚或数据已损坏。未确认实际表结构和备份前，不要清库、删除触发器、重跑 schema 或重命名临时表；旧迁移的临时表不一定包含最新版全部字段。
 
+### Telegram 互通已移除
+
+Telegram 互通（Bot 连接、群组映射、消息中继、管理员 Bot 通知）已于 2026-12-29 移除。新库 schema 不再创建 `telegram_*` 表与 `clear_telegram_prompt_after_rebind` 触发器；旧库由修复清单删表（`2026-12-29-remove-telegram-tables`，排在 general 清理之后）。个人 Telegram 推送改为用户自己的 Bot Token + Chat ID，走 `user_notification_channels` 的 `telegram` 通道，channel CHECK 由迁移 `2026-12-29-user-notification-telegram-channel` 重建表后放宽。
+
+### 站点品牌更名为 SkyChat
+
+站点品牌已于 2026-12-29 由 Edgechat 更名为 SkyChat：新库种子值、代码默认值与全部可见文案均为 SkyChat。旧库 `site_settings` 里仍为默认值的 `site_name`（`Edgechat`）由迁移 `2026-12-29-rename-site-to-skychat` 在部署时改成 `SkyChat`；管理员在后台自定义过的站点名不受影响。代码标识符、`EDGECHAT_*` 环境变量、Worker 名、路由、localStorage 键与 GitHub 仓库名未改。
+
 ## English
 
 **Fresh installation and upgrading an existing database are alternative paths, not consecutive steps.** Use Node.js 24, run `npm ci` from the repository root, and confirm that `DB` in `wrangler.toml` points to the website's actual database.
@@ -51,3 +59,11 @@ For the planner, set your own `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` an
 Run each command separately and continue only after success. Planning only reads D1 and writes a local SQL file; `wrangler d1 execute` applies it. A complete schema produces `baseline` decisions; recorded migrations produce `skip`. Stop deployment if planning or verification fails. Do not edit the ledger, remove triggers or force historical SQL to run.
 
 If replaying `2026-04-05-private-groups.sql` after the full schema reports `error in trigger add_new_user_to_general: no such table: main.channels`, stop further SQL and send the read-only query results above and the error log to the maintainer. This old migration rebuilds `channels`; it is not intended for the current schema. Note: the general system-group triggers were removed on 2026-12-29 — new databases never create them and old ones are cleaned by the repair manifest, which also deletes the general channel and all its associated data (messages, members, read cursors, pins, sync events, Telegram mappings and pending notifications, bridge bindings, realtime tickets; attachments go to the R2 deletion queue), so this error can only appear on a legacy database that has not been cleaned yet. The error alone proves neither full rollback nor data loss. Do not reset the database, remove triggers, rerun the schema or rename temporary tables without checking the actual structure and backups. Historical temporary tables may lack current columns.
+
+### Telegram integration removed
+
+The Telegram integration (bot connection, group mappings, message relay, admin-bot notifications) was removed on 2026-12-29. New databases no longer create the `telegram_*` tables or the `clear_telegram_prompt_after_rebind` trigger; legacy databases drop them through the repair manifest (`2026-12-29-remove-telegram-tables`, ordered after the general cleanup). Personal Telegram push now uses the user's own bot token and chat ID through the `telegram` channel in `user_notification_channels`; the channel CHECK is widened by the `2026-12-29-user-notification-telegram-channel` migration, which rebuilds the table.
+
+### Site brand renamed to SkyChat
+
+The site brand was renamed from Edgechat to SkyChat on 2026-12-29: fresh databases seed `SkyChat`, code defaults and all visible copy use SkyChat. On existing databases, the `site_name` still holding the default value (`Edgechat`) is renamed to `SkyChat` at deploy time by the `2026-12-29-rename-site-to-skychat` migration; a site name customized in the admin console is left untouched. Code identifiers, `EDGECHAT_*` environment variables, the Worker name, routes, localStorage keys and the GitHub repository name are unchanged.

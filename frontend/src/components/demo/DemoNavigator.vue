@@ -15,7 +15,7 @@ const pages = [
   { labelKey: 'demo.dashboard', value: '/admin/dashboard' },
   { labelKey: 'demo.users', value: '/admin/users' },
   { labelKey: 'demo.invites', value: '/admin/invites' },
-  { labelKey: 'demo.telegram', value: '/admin/telegram' },
+  { labelKey: 'admin.nav.notifications', value: '/admin/notifications' },
   { labelKey: 'demo.site', value: '/admin/site' },
   { labelKey: 'admin.nav.maintenance', value: '/admin/maintenance' },
   { labelKey: 'demo.login', value: '/login' },

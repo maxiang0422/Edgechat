@@ -308,9 +308,12 @@ test("完整数据库只登记迁移基线，不重复执行历史 SQL", async (
 
 	assert.deepEqual(
 		plan.decisions.filter(({ action }) => action !== "baseline"),
-		// 夹具数据库按旧 schema 汇总产物，仍带有 general 触发器：
-		// 修复清单按触发器存在与否触发清理，其余迁移只登记基线。
-		[{ id: "2026-12-29-remove-general-triggers", action: "repair" }],
+		// 夹具数据库按旧 schema 汇总产物，仍带有 general 触发器与 Telegram 表：
+		// 修复清单按触发器/表存在与否触发清理，其余迁移只登记基线。
+		[
+			{ id: "2026-12-29-remove-general-triggers", action: "repair" },
+			{ id: "2026-12-29-remove-telegram-tables", action: "repair" },
+		],
 	);
 	assert.doesNotMatch(plan.sql, /ALTER TABLE registration_invites/);
 	assert.match(plan.sql, /CREATE TABLE IF NOT EXISTS edgechat_schema_migrations/);
@@ -356,6 +359,217 @@ test("触发器已被清掉的库由迁移本身删除 general", async () => {
 	const db = createGeneralLegacyDatabase({ withTriggers: false });
 	db.exec(`BEGIN;\n${plan.sql}\nCOMMIT;`);
 	assertGeneralRemoved(db);
+	db.close();
+});
+
+function createTelegramLegacyDatabase() {
+	const db = new SQL.Database();
+	db.exec(`
+		PRAGMA foreign_keys = ON;
+
+		CREATE TABLE users (
+			id INTEGER PRIMARY KEY,
+			username TEXT NOT NULL UNIQUE
+		);
+		CREATE TABLE channels (
+			id INTEGER PRIMARY KEY,
+			name TEXT NOT NULL UNIQUE
+		);
+		CREATE TABLE telegram_bridge_config (
+			id INTEGER PRIMARY KEY CHECK (id = 1),
+			bot_token_ciphertext TEXT NOT NULL,
+			webhook_secret_ciphertext TEXT NOT NULL,
+			bot_username TEXT NOT NULL DEFAULT '',
+			webhook_url TEXT NOT NULL DEFAULT '',
+			updated_by INTEGER,
+			updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+		);
+		CREATE TABLE telegram_mappings (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			channel_id INTEGER NOT NULL UNIQUE REFERENCES channels(id) ON DELETE CASCADE,
+			telegram_chat_id TEXT NOT NULL UNIQUE,
+			telegram_chat_title TEXT NOT NULL DEFAULT '',
+			enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1))
+		);
+		CREATE TABLE telegram_notification_users (
+			user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+			telegram_chat_id TEXT UNIQUE,
+			telegram_name TEXT NOT NULL DEFAULT ''
+		);
+		CREATE TABLE telegram_notification_outbox (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+			channel_id INTEGER NOT NULL,
+			message_id INTEGER NOT NULL
+		);
+		CREATE TABLE telegram_dm_prompts (
+			user_id INTEGER PRIMARY KEY REFERENCES telegram_notification_users(user_id) ON DELETE CASCADE,
+			telegram_chat_id TEXT NOT NULL,
+			channel_id INTEGER NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
+			prompt_message_id INTEGER NOT NULL,
+			request_message_id INTEGER NOT NULL,
+			expires_at TEXT NOT NULL
+		);
+		CREATE TRIGGER clear_telegram_prompt_after_rebind
+		AFTER UPDATE OF telegram_chat_id ON telegram_notification_users
+		BEGIN
+		  DELETE FROM telegram_dm_prompts WHERE user_id = NEW.user_id;
+		END;
+		CREATE TABLE telegram_notification_gate (
+			id INTEGER PRIMARY KEY CHECK (id = 1),
+			next_send_at TEXT NOT NULL DEFAULT '1970-01-01 00:00:00'
+		);
+		INSERT INTO telegram_notification_gate (id) VALUES (1);
+		INSERT INTO users (id, username) VALUES (1, 'alice');
+		INSERT INTO channels (id, name) VALUES (1, 'random');
+		INSERT INTO telegram_bridge_config (id, bot_token_ciphertext, webhook_secret_ciphertext) VALUES (1, 'x', 'y');
+		INSERT INTO telegram_mappings (channel_id, telegram_chat_id) VALUES (1, '-1001');
+		INSERT INTO telegram_notification_users (user_id, telegram_chat_id) VALUES (1, '123');
+		INSERT INTO telegram_notification_outbox (user_id, channel_id, message_id) VALUES (1, 1, 1);
+		INSERT INTO telegram_dm_prompts (user_id, telegram_chat_id, channel_id, prompt_message_id, request_message_id, expires_at)
+		VALUES (1, '123', 1, 1, 1, '2999-01-01 00:00:00');
+	`);
+	return db;
+}
+
+function assertTelegramRemoved(db) {
+	for (const table of [
+		"telegram_bridge_config", "telegram_mappings", "telegram_notification_users",
+		"telegram_notification_outbox", "telegram_dm_prompts", "telegram_notification_gate",
+	]) {
+		assert.equal(
+			db.exec(`SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = '${table}'`)[0].values[0][0],
+			0, table,
+		);
+	}
+	assert.deepEqual(
+		db.exec("SELECT name FROM sqlite_master WHERE type = 'trigger' AND name = 'clear_telegram_prompt_after_rebind'"),
+		[],
+	);
+}
+
+const TELEGRAM_ARTIFACTS = new Set([
+	"table:telegram_bridge_config",
+	"table:telegram_mappings",
+	"table:telegram_notification_users",
+	"table:telegram_notification_outbox",
+	"table:telegram_dm_prompts",
+	"table:telegram_notification_gate",
+	"trigger:clear_telegram_prompt_after_rebind",
+]);
+
+test("旧库升级：带 Telegram 表的库由修复删除互通表", async () => {
+	const migration = D1_MIGRATIONS.find((item) => item.id === "2026-12-29-remove-telegram-interop");
+	const plan = await buildD1MigrationPlan({
+		migrations: [migration],
+		repairs: D1_REPAIRS,
+		appliedMigrations: new Map(),
+		artifacts: TELEGRAM_ARTIFACTS,
+		readSql: readMigration,
+	});
+	assert.deepEqual(plan.decisions, [
+		{ id: "2026-12-29-remove-telegram-tables", action: "repair" },
+		{ id: "2026-12-29-remove-telegram-interop", action: "baseline" },
+	]);
+
+	const db = createTelegramLegacyDatabase();
+	db.exec(`BEGIN;\n${plan.sql}\nCOMMIT;`);
+	assertTelegramRemoved(db);
+	db.close();
+});
+
+test("Telegram 表已被清掉的库由迁移本身删除互通表", async () => {
+	const migration = D1_MIGRATIONS.find((item) => item.id === "2026-12-29-remove-telegram-interop");
+	const plan = await buildD1MigrationPlan({
+		migrations: [migration],
+		repairs: D1_REPAIRS,
+		appliedMigrations: new Map(),
+		artifacts: new Set(),
+		readSql: readMigration,
+	});
+	assert.deepEqual(plan.decisions, [
+		{ id: "2026-12-29-remove-telegram-interop", action: "apply" },
+	]);
+
+	const db = createTelegramLegacyDatabase();
+	db.exec("DROP TRIGGER IF EXISTS clear_telegram_prompt_after_rebind; DROP TABLE telegram_bridge_config; DROP TABLE telegram_mappings; DROP TABLE telegram_notification_users; DROP TABLE telegram_notification_outbox; DROP TABLE telegram_dm_prompts; DROP TABLE telegram_notification_gate;");
+	db.exec(`BEGIN;\n${plan.sql}\nCOMMIT;`);
+	assertTelegramRemoved(db);
+	db.close();
+});
+
+test("站点品牌更名迁移只改默认站点名，自定义名不动", async () => {
+	const migration = D1_MIGRATIONS.find((item) => item.id === "2026-12-29-rename-site-to-skychat");
+	const plan = await buildD1MigrationPlan({
+		migrations: [migration],
+		appliedMigrations: new Map(),
+		artifacts: new Set(),
+		readSql: readMigration,
+	});
+	assert.deepEqual(plan.decisions, [
+		{ id: "2026-12-29-rename-site-to-skychat", action: "apply" },
+	]);
+
+	const db = new SQL.Database();
+	db.exec(`
+		CREATE TABLE site_settings (setting_key TEXT PRIMARY KEY, setting_value TEXT NOT NULL);
+		INSERT INTO site_settings (setting_key, setting_value) VALUES ('site_name', 'Edgechat');
+	`);
+	db.exec(`BEGIN;\n${plan.sql}\nCOMMIT;`);
+	assert.equal(
+		db.exec("SELECT setting_value FROM site_settings WHERE setting_key = 'site_name'")[0].values[0][0],
+		"SkyChat",
+	);
+	// 自定义站点名不受影响；已是 SkyChat 的库再次执行也是空操作。
+	db.exec("UPDATE site_settings SET setting_value = 'My Site' WHERE setting_key = 'site_name'");
+	db.exec(readMigration(migration.file));
+	assert.equal(
+		db.exec("SELECT setting_value FROM site_settings WHERE setting_key = 'site_name'")[0].values[0][0],
+		"My Site",
+	);
+	db.close();
+});
+
+test("个人 Telegram 通道迁移重建 user_notification_channels 并放宽 CHECK", async () => {
+	const migration = D1_MIGRATIONS.find((item) => item.id === "2026-12-29-user-notification-telegram-channel");
+	const plan = await buildD1MigrationPlan({
+		migrations: [migration],
+		repairs: D1_REPAIRS,
+		appliedMigrations: new Map(),
+		artifacts: new Set(),
+		readSql: readMigration,
+	});
+	assert.deepEqual(plan.decisions, [
+		{ id: "2026-12-29-user-notification-telegram-channel", action: "apply" },
+	]);
+
+	const db = new SQL.Database();
+	db.exec(`
+		CREATE TABLE users (id INTEGER PRIMARY KEY, username TEXT NOT NULL UNIQUE);
+		CREATE TABLE user_notification_channels (
+			user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+			channel TEXT NOT NULL CHECK (channel IN ('bark', 'notifyme', 'ntfy', 'webhook')),
+			status INTEGER NOT NULL DEFAULT 1 CHECK (status IN (0, 1)),
+			config TEXT NOT NULL DEFAULT '{}',
+			last_notified_at TEXT NOT NULL DEFAULT '1970-01-01 00:00:00',
+			created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			PRIMARY KEY (user_id, channel)
+		);
+		INSERT INTO users (id, username) VALUES (1, 'alice');
+		INSERT INTO user_notification_channels (user_id, channel, status, config)
+		VALUES (1, 'bark', 1, '{"key":"testkey123"}');
+	`);
+	// 旧 CHECK 拒绝 telegram 行。
+	assert.throws(
+		() => db.run("INSERT INTO user_notification_channels (user_id, channel, status, config) VALUES (1, 'telegram', 1, '{}')"),
+		/CHECK constraint failed/,
+	);
+	db.exec(`BEGIN;\n${plan.sql}\nCOMMIT;`);
+	// 重建后 telegram 行可写，旧 bark 行保留。
+	db.run("INSERT INTO user_notification_channels (user_id, channel, status, config) VALUES (1, 'telegram', 1, '{\"botToken\":\"123456:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"chatId\":\"123456789\"}')");
+	assert.equal(count(db, "user_notification_channels", "channel = 'bark'"), 1);
+	assert.equal(count(db, "user_notification_channels", "channel = 'telegram'"), 1);
 	db.close();
 });
 
@@ -475,6 +689,29 @@ test("Windows CRLF 迁移校验值会在 Linux Actions 中自动归一化", asyn
 
 	assert.deepEqual(plan.decisions, [{ id: "cross-platform", action: "normalize" }]);
 	assert.match(plan.sql, /统一 cross-platform 的跨平台换行符校验值/);
+	assert.match(plan.sql, /UPDATE edgechat_schema_migrations/);
+});
+
+test("已修正的迁移接受登记的旧校验值并更新 ledger", async () => {
+	const migrationIndex = D1_MIGRATIONS.findIndex(
+		(migration) => migration.id === "2026-12-29-remove-general-channel",
+	);
+	const migration = D1_MIGRATIONS[migrationIndex];
+	// 2026-12-29 修正前的校验值（SQL 里加了 telegram_notification_outbox 的
+	// CREATE TABLE IF NOT EXISTS 兜底）；线上库登记的是这个旧值。
+	const legacyChecksum = "13f0e99a76c883e4662a4c8ba00975555c697e12e168caa012d6ec385560e7d4";
+	assert.ok(migration.compatibleChecksums?.includes(legacyChecksum));
+	const plan = await buildD1MigrationPlan({
+		migrations: [migration],
+		appliedMigrations: new Map([["2026-12-29-remove-general-channel", legacyChecksum]]),
+		artifacts: artifactsThrough(migrationIndex - 1),
+		readSql: readMigration,
+	});
+
+	assert.deepEqual(plan.decisions, [
+		{ id: "2026-12-29-remove-general-channel", action: "normalize" },
+	]);
+	assert.match(plan.sql, /SQL 已修正，接受登记的旧校验值/);
 	assert.match(plan.sql, /UPDATE edgechat_schema_migrations/);
 });
 

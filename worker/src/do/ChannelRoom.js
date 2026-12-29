@@ -9,7 +9,6 @@ import {
   unpinRoomMessage
 } from '../message-pinning.js';
 import { submitExternalMessage } from '../external-message-submission.js';
-import { forwardEdgeChatMessageToTelegram } from '../integrations/telegram/bridge.js';
 import { isGroupChannelKind } from '../../../shared/group-channel.ts';
 import { authorizeRoom } from '../room-access.js';
 import { validateSession } from '../session.js';
@@ -20,11 +19,12 @@ import { wakeForMessage } from '../integrations/instance-bridge/delivery.ts';
 
 const MESSAGE_SIZE_LIMIT = 10 * 1024;
 
-function socketMeta(token, principal, room) {
+function socketMeta(token, principal, room, origin = "") {
   return {
     token,
     principal,
-    room
+    room,
+    origin
   };
 }
 
@@ -110,7 +110,8 @@ export class ChannelRoom {
         userId: auth.session.userId,
         isAdmin: auth.session.isAdmin
       },
-      auth.room
+      auth.room,
+      meta.origin || ""
     );
     this.connections.set(ws, nextMeta);
     ws.serializeAttachment(nextMeta);
@@ -148,16 +149,18 @@ export class ChannelRoom {
     }));
   }
 
-  runMessageProjections(room, message, replyToSenderId = null) {
+  // origin 是触发本次提交的请求的 origin（WebSocket 握手时取的发送者实际访问地址，
+  // 或 HTTP 动作的请求 origin；DO 内部调用用 cfchat.internal，会在发送时被滤掉）。
+  runMessageProjections(room, message, replyToSenderId = null, origin = "") {
     this.state.waitUntil(
       Promise.all([
         projectUnreadMessage(this.env, {
           room,
           senderId: message.sender.kind === 'local' ? message.sender.id : null,
           message,
-          replyToSenderId
+          replyToSenderId,
+          origin
         }),
-        forwardEdgeChatMessageToTelegram(this.env, { room, message }),
         wakeForMessage(this.env, room, message)
       ])
     );
@@ -184,7 +187,7 @@ export class ChannelRoom {
       const result = await submitExternalMessage(this.env, { room, payload });
       if (result.created) {
         await this.broadcast(result.packet);
-        this.runMessageProjections(room, result.message, result.replyToSenderId);
+        this.runMessageProjections(room, result.message, result.replyToSenderId, new URL(request.url).origin);
       }
       return Response.json({ ok: true, created: result.created, message: result.message });
     } catch (error) {
@@ -222,7 +225,7 @@ export class ChannelRoom {
         const result = await submitRoomMessageIdempotent(this.env, meta, action);
         if (result.created) {
           await this.broadcast(result.packet);
-          this.runMessageProjections(access.room, result.message, result.replyToSenderId);
+          this.runMessageProjections(access.room, result.message, result.replyToSenderId, new URL(request.url).origin);
         }
         return Response.json({ created: result.created, message: result.message });
       }
@@ -313,7 +316,9 @@ export class ChannelRoom {
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
     this.state.acceptWebSocket(server);
-    const meta = socketMeta(token, principal, room);
+    // 握手请求的 origin 是该连接用户实际访问的站点地址，存进 socket meta，
+    // 之后经它发的消息触发推送时可作推送链接的回退 origin。
+    const meta = socketMeta(token, principal, room, url.origin);
     server.serializeAttachment(meta);
     this.connections.set(server, meta);
     server.send(
@@ -392,7 +397,8 @@ export class ChannelRoom {
       }
       await this.broadcast(result.packet);
       // 未读与外部桥接都属于提交后投影，异步执行以缩短 WebSocket 发送链路。
-      this.runMessageProjections(currentMeta.room, result.message, result.replyToSenderId);
+      // origin 取自本连接握手时的请求地址（发送者实际访问的站点地址）。
+      this.runMessageProjections(currentMeta.room, result.message, result.replyToSenderId, currentMeta.origin || "");
     } catch (error) {
       if (
         error instanceof MessageSubmissionError ||

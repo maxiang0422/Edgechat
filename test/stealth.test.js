@@ -10,7 +10,6 @@ import { cookieRequestAllowed, cookieToken, sessionCookie } from '../worker/src/
 import { createSiteEntry } from '../worker/src/stealth/entry.ts';
 import { gatePage } from '../worker/src/stealth/gate.ts';
 import { appearanceOptions, createGateAppearance, isGateAppearance } from '../worker/src/stealth/appearance.ts';
-import { saveTelegramBridgeConfig } from '../worker/src/data/telegram.js';
 
 const SQL = await initSqlJs();
 const schema = readFileSync(new URL('../worker/schema.sql', import.meta.url), 'utf8');
@@ -36,7 +35,7 @@ async function fixture(enabled = true) {
         accessed.push(request.url);
         const path = new URL(request.url).pathname;
         const contentType = path.endsWith('.js') ? 'application/javascript' : 'text/html';
-        return new Response('<html><head><title>EdgeChat</title></head><body>SPA</body></html>', {
+        return new Response('<html><head><title>SkyChat</title></head><body>SPA</body></html>', {
           headers: { 'Content-Type': contentType, 'Cache-Control': 'public, max-age=31536000', ETag: '"product"', Server: 'product' },
         });
       },
@@ -63,7 +62,7 @@ test('隐身模式默认关闭，未配置时保留常规站点与登录 API', a
     await put(key, value, options);
   };
   assert.equal(await getStealthSettings(f.env.DB), null);
-  assert.match(await (await f.request('/')).text(), /EdgeChat/);
+  assert.match(await (await f.request('/')).text(), /SkyChat/);
   assert.equal((await f.request('/api/site')).status, 200);
   const response = await f.request('/api/auth/login', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -96,7 +95,7 @@ test('常见互联网探测路径、方法与无效凭据均得相同普通 404�
     '/logo.svg', '/favicon.ico', '/manifest.json', '/sw.js', '/vendor/vditor/dist/js/lute/lute.min.js',
     '/api/health', '/api/site', '/api/auth/login', '/api/v1/capabilities',
     '/api/ws/public/1', '/api/inbox/ws', '/api/admin/maintenance',
-    '/files/1/avatar.png', '/api/integrations/telegram/avatar/1', '/api/register-links/token',
+    '/files/1/avatar.png', '/api/register-links/token',
     '/register/token', '/admin', '/unknown', `${f.settings.apiPrefix}/site`]) {
     const response = await f.request(path);
     assert.equal(response.status, 404, path);
@@ -127,7 +126,7 @@ test('网关登录成功才能读正式页面、静态资源和随机 API，Cook
   const cookie = response.headers.get('set-cookie').split(';')[0];
   const page = await f.request('/admin/stealth', { headers: { cookie } });
   const html = await page.text();
-  assert.match(html, /<title>EdgeChat<\/title>/);
+  assert.match(html, /<title>SkyChat<\/title>/);
   assert.ok(html.includes(`<meta name="app-path" content="${f.settings.apiPrefix}">`));
   assert.ok(!html.includes(cookie.split('=')[1]));
   assert.equal(page.headers.get('cache-control'), 'private, no-store');
@@ -279,23 +278,6 @@ test('登出删除 KV Session 并清 Cookie，此后无法再次下载资源', a
   assert.equal(response.status, 200);
   assert.match(response.headers.get('set-cookie'), /Max-Age=0/);
   assert.equal((await f.request('/assets/main.js', { headers: { cookie } })).status, 404);
-});
-
-test('Telegram 有效凭据照常回调，无凭据/伪造凭据只得到普通 404', async () => {
-  const f = await fixture();
-  await saveTelegramBridgeConfig(f.env, {
-    botToken: '123456:test', webhookSecret: 'test-secret', botUsername: 'test_bot',
-    webhookUrl: `${origin}/api/integrations/telegram/webhook`, updatedBy: 1,
-  });
-  for (const secret of ['', 'wrong', 'test-secret']) {
-    const response = await f.request('/api/integrations/telegram/webhook', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...(secret ? { 'X-Telegram-Bot-Api-Secret-Token': secret } : {}) },
-      body: '{}',
-    });
-    assert.equal(response.status, secret === 'test-secret' ? 200 : 404);
-    if (secret !== 'test-secret') assert.equal(await response.text(), 'Not Found');
-  }
 });
 
 test('伪造跨实例请求不暴露协议错误，签名后的业务错误仍交还可信对端', async () => {

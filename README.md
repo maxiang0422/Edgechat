@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="Edgechat.jpg" alt="EdgeChat" width="640" />
+  <img src="Edgechat.jpg" alt="SkyChat" width="640" />
 
   <h2>“遥遥领先”的Cloudflare聊天室</h2>
   <p>开源自部署，搭建自己的聊天空间，不必维护服务器。</p>
@@ -20,13 +20,13 @@
   </p>
 
   <p>
-    <a href="https://trendshift.io/repositories/140939?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-140939" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/140939/daily?language=JavaScript" alt="maxiang0422%2FEdgechat | Trendshift" width="250" height="55" /></a>
+    <a href="https://trendshift.io/repositories/140939?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-140939" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/140939/daily?language=JavaScript" alt="maxiang0422%2FSkyChat | Trendshift" width="250" height="55" /></a>
   </p>
 </div>
 
 <br />
 
-**EdgeChat 是一个运行在 Cloudflare 上的开源团队聊天系统。** 你可以用它为团队、项目或小圈子搭建一个独立的聊天空间：讨论放进群组，私事留给私信，语音和文件也能随手分享。
+**SkyChat 是一个运行在 Cloudflare 上的开源团队聊天系统。** 你可以用它为团队、项目或小圈子搭建一个独立的聊天空间：讨论放进群组，私事留给私信，语音和文件也能随手分享。
 
 它不需要你另外维护一台常驻服务器。应用与数据资源部署在你自己的 Cloudflare 账号下，通过 GitHub Actions 自动部署。如果成员已经在使用 Telegram，也可以把两侧群组连接起来，继续使用各自习惯的聊天入口。
 
@@ -40,8 +40,8 @@
     <td width="50%" align="center"><strong>管理后台</strong></td>
   </tr>
   <tr>
-    <td width="50%"><img src="assets/previews/chat-home.png" alt="EdgeChat 聊天界面预览" width="100%" /></td>
-    <td width="50%"><img src="assets/previews/admin-dashboard.png" alt="EdgeChat 管理后台预览" width="100%" /></td>
+    <td width="50%"><img src="assets/previews/chat-home.png" alt="SkyChat 聊天界面预览" width="100%" /></td>
+    <td width="50%"><img src="assets/previews/admin-dashboard.png" alt="SkyChat 管理后台预览" width="100%" /></td>
   </tr>
 </table>
 
@@ -61,7 +61,7 @@
     </td>
     <td width="50%" valign="top">
       <b>🌐 跨实例群组互联</b><br />
-      两个独立部署的 EdgeChat 站点可绑定同一个群，新消息双向同步。邀请码一次性、10 分钟有效，双方管理员确认后生效。
+      两个独立部署的 SkyChat 站点可绑定同一个群，新消息双向同步。邀请码一次性、10 分钟有效，双方管理员确认后生效。
     </td>
   </tr>
   <tr>
@@ -112,14 +112,14 @@
 
 **不用把所有人都搬进同一个应用。**
 
-管理员可以在后台查看 EdgeChat 的公开与私有群组，并将任一群组与 Telegram 群组绑定。Telegram Bot 会双向转发消息：在网页里发出的消息可以同步到 Telegram，Telegram 群里的消息也会回到 EdgeChat；一对一私信不会进入桥接。
+管理员可以在后台查看 SkyChat 的公开与私有群组，并将任一群组与 Telegram 群组绑定。Telegram Bot 会双向转发消息：在网页里发出的消息可以同步到 Telegram，Telegram 群里的消息也会回到 SkyChat；一对一私信不会进入桥接。
 
 适合已经有 Telegram 群、同时又需要一个独立网页聊天入口的团队和社区。
 
 <div align="center">
   <img
     src="https://github.com/user-attachments/assets/eb5d6b5a-4664-41c6-a760-02c4a1398b36"
-    alt="EdgeChat 与 Telegram 双向消息桥接演示"
+    alt="SkyChat 与 Telegram 双向消息桥接演示"
     width="90%"
   />
   <br />
@@ -129,7 +129,7 @@
 
 ## 隐私与加密
 
-EdgeChat 面向自己搭建和运营聊天室的部署者。**站点、聊天数据与加密密钥由你控制**，无需把消息交给 EdgeChat 项目方托管。由你决定邀请谁、成员能访问哪些会话，以及如何管理和审计自己的实例。
+SkyChat 面向自己搭建和运营聊天室的部署者。**站点、聊天数据与加密密钥由你控制**，无需把消息交给 SkyChat 项目方托管。由你决定邀请谁、成员能访问哪些会话，以及如何管理和审计自己的实例。
 
 - **新消息与附件加密存储**：新消息正文和新上传的附件使用 AES-256-GCM 加密后存储。消息正文由 Worker 加密；启用浏览器直传时，附件在浏览器内加密后再上传。
 - **服务端密钥单独管理**：密钥保存在你的 Worker Secrets 中。仅有数据库或存储副本，没有对应密钥，就无法还原已加密的内容。GitHub Actions 自动配置服务端密钥，增量轮换后仍可读取旧密文。
@@ -212,13 +212,13 @@ Docker 相关说明见 [DOCKER.md](DOCKER.md)。
 
 <br />
 
-`capacitor/` 客户端的 APK 内置 Vue Web UI，并通过少量 Kotlin 对接系统文件选择、通知、麦克风权限、通知会话跳转和外部链接。包名为 `com.edgechat.web`，首次登录时填写自己的 EdgeChat HTTPS 服务地址，不绑定固定部署。
+`capacitor/` 客户端的 APK 内置 Vue Web UI，并通过少量 Kotlin 对接系统文件选择、通知、麦克风权限、通知会话跳转和外部链接。包名为 `com.edgechat.web`，首次登录时填写自己的 SkyChat HTTPS 服务地址，不绑定固定部署。
 
-- 安装包：从 [GitHub Releases](https://github.com/maxiang0422/Edgechat/releases) 下载 `edgechat-*.apk`，并核对 `SHA256SUMS.txt`。
-- 首次使用：填写自己的 EdgeChat HTTPS 服务地址、账号和密码。
+- 安装包：从 [GitHub Releases](https://github.com/maxiang0422/Edgechat/releases) 下载 `skychat-*.apk`，并核对 `SHA256SUMS.txt`。
+- 首次使用：填写自己的 SkyChat HTTPS 服务地址、账号和密码。
 - 本地构建：准备 JDK 21 与 Android SDK 36 后，运行 `npm run build:capacitor`。
 - Debug APK：`capacitor/android/app/build/outputs/apk/debug/app-debug.apk`。
-- CI：`.github/workflows/capacitor-android-ci.yml` 上传 `edgechat-capacitor-debug`。
+- CI：`.github/workflows/capacitor-android-ci.yml` 上传 `skychat-capacitor-debug`。
 - 发布：推送 `android-v*` 标签或手动运行 `Android Release`，使用四个 `ANDROID_KEYSTORE_*` Secrets 构建签名 APK/AAB。
 - 服务切换：退出登录后可以修改地址；切换实例时自动清理旧实例令牌。
 
@@ -315,13 +315,13 @@ Edgechat/
 
 代码、文档、翻译与问题反馈都可以帮助项目继续完善。欢迎提交 Pull Request。
 
-感谢所有为 EdgeChat 提供帮助的贡献者：
+感谢所有为 SkyChat 提供帮助的贡献者：
 
 [![贡献者](https://contrib.rocks/image?repo=maxiang0422/Edgechat)](https://github.com/maxiang0422/Edgechat/graphs/contributors)
 
 ## Star History
 
-<a href="https://www.star-history.com/?type=date&repos=maxiang0422%2FEdgechat">
+<a href="https://www.star-history.com/?type=date&repos=maxiang0422%2FSkyChat">
  <picture>
    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=maxiang0422/Edgechat&type=date&theme=dark&legend=top-left&sealed_token=GpyqTbdwb3a2OHOT-WlCSoSzrumr3iwtcNluTpGbcU5CuyfP4eKf9TjtDuJ2uY4XK0P6knEB6OFCkbaAMsMCO3vnGPprGvB4f4rd7kmbUNe3fJ8LNaaGVH7JZLDT7SNNy3DC-sBxZwBmfL7gP9AFv1iKX1FgYnRZuOBGcKkbWFlBuoq2TXpYIfWmoUF9" />
    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=maxiang0422/Edgechat&type=date&legend=top-left&sealed_token=GpyqTbdwb3a2OHOT-WlCSoSzrumr3iwtcNluTpGbcU5CuyfP4eKf9TjtDuJ2uY4XK0P6knEB6OFCkbaAMsMCO3vnGPprGvB4f4rd7kmbUNe3fJ8LNaaGVH7JZLDT7SNNy3DC-sBxZwBmfL7gP9AFv1iKX1FgYnRZuOBGcKkbWFlBuoq2TXpYIfWmoUF9" />
@@ -352,8 +352,8 @@ Edgechat/
 
 [![GitHub](https://img.shields.io/badge/GitHub-VenLac-181717?style=flat-square&logo=github)](https://github.com/VenLac)
 
-项目早期贡献了大量核心代码，为 EdgeChat 的整体架构奠定了基础；
-同时凭借自身在社区中的影响力，为项目推广做出了突出贡献。让更多开发者认识并使用了 EdgeChat。
+项目早期贡献了大量核心代码，为 SkyChat 的整体架构奠定了基础；
+同时凭借自身在社区中的影响力，为项目推广做出了突出贡献。让更多开发者认识并使用了 SkyChat。
 
 </td>
 </tr>
@@ -367,7 +367,7 @@ Edgechat/
 
 ## 免责声明
 
-EdgeChat 是一个自部署的开源项目。项目维护者仅提供软件本身，不运营、控制或管理任何由用户自行部署的实例。
+SkyChat 是一个自部署的开源项目。项目维护者仅提供软件本身，不运营、控制或管理任何由用户自行部署的实例。
 
 实例的部署者和使用者应自行对其部署方式、使用行为及其中产生的内容和数据负责。
 

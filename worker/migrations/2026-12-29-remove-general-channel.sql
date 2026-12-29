@@ -28,6 +28,14 @@ WHERE name = 'general' AND kind IN ('public', 'private')
 -- 否则留下指向已删消息的孤儿行；instance_bindings 与 realtime_tickets 的
 -- channel / room 引用同样没有外键，一并清掉（桥接 outbox / receipts 随绑定级联，
 -- 过期票据本身也已失效）。
+-- 注意：Telegram 互通移除后，全新安装的库没有 telegram_notification_outbox
+-- 表（schema.sql 已不再建它），直接 DELETE 会在 prepare 时报错导致整个
+-- 迁移计划失败；先 CREATE TABLE IF NOT EXISTS 建一张空表兜底（旧库是 no-op），
+-- 删完后由 2026-12-29-remove-telegram-interop 再 DROP TABLE IF EXISTS 删掉。
+CREATE TABLE IF NOT EXISTS telegram_notification_outbox (
+  channel_id INTEGER,
+  message_id INTEGER
+);
 DELETE FROM telegram_notification_outbox
 WHERE channel_id IN (SELECT id FROM channels WHERE name = 'general' AND kind IN ('public', 'private'));
 DELETE FROM instance_bindings

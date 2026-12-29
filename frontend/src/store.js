@@ -42,7 +42,7 @@ const state = reactive({
   token: isDemoMode ? runtimeSessionToken : getStoredToken(),
   session: null,
   site: {
-    siteName: 'Edgechat',
+    siteName: 'SkyChat',
     siteIconUrl: '',
     loginBgUrl: '',
     newsUrl: '',
@@ -171,7 +171,7 @@ function refreshAuthorization() {
 
 function setSite(site) {
   state.site = {
-    siteName: String(site?.siteName || 'Edgechat').trim() || 'Edgechat',
+    siteName: String(site?.siteName || 'SkyChat').trim() || 'SkyChat',
     siteIconUrl: String(site?.siteIconUrl || '').trim(),
     loginBgUrl: String(site?.loginBgUrl || '').trim(),
     newsUrl: String(site?.newsUrl || '').trim(),

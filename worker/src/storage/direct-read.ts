@@ -21,7 +21,7 @@ export async function serveDirectFile(env, key, meta, request: Request, disposit
       headers: { 'cache-control': 'private, no-store', 'x-edgechat-descriptor': 'v2', 'x-content-type-options': 'nosniff', 'vary': 'X-EdgeChat-File' },
     });
   }
-  // 无 Service Worker 的浏览器、旧客户端和 Telegram 都能按块读取同一份历史密文。
+  // 无 Service Worker 的浏览器和旧客户端都能按块读取同一份历史密文。
   return decryptedResponse(info, request.headers.get('range'), async (offset, length) => {
     const ranged = await storage.get(key, { range: { offset, length } });
     if (!ranged?.body) throw new Error('附件读取失败');

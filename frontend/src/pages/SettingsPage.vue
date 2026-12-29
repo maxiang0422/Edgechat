@@ -3,7 +3,6 @@ import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import api from '../api.js';
 import store from '../store.js';
-import TelegramNotificationSettings from '../components/settings/TelegramNotificationSettings.vue';
 import NotificationChannelsSettings from '../components/settings/NotificationChannelsSettings.vue';
 import VisualEffectsSettings from '../components/settings/VisualEffectsSettings.vue';
 import UiAvatar from '../components/ui/Avatar.vue';
@@ -408,7 +407,6 @@ async function changePassword() {
           </button>
         </section>
         <VisualEffectsSettings class="settings-section" />
-        <TelegramNotificationSettings class="settings-section" />
         <NotificationChannelsSettings class="settings-section" />
       </div>
 

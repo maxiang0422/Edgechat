@@ -39,22 +39,15 @@ import { registerLoginNetworkRoutes } from './api/login-network.ts';
 import { registerDmRoutes } from './api/dm.js';
 import { registerCallRoutes } from './api/calls.ts';
 import { VoiceCall } from './do/VoiceCall.ts';
-import { TelegramNotifications } from './do/TelegramNotifications.ts';
 import { registerMessageRoutes } from './api/messages.js';
 import { registerUploadRoutes } from './api/upload.js';
 import { registerUserBlockRoutes } from './api/user-blocks.ts';
 import { registerUserProfileRoutes } from './api/user-profile.ts';
 import { registerV1Routes } from './api/v1.js';
 import {
-  registerTelegramAdminRoutes,
-  registerTelegramPublicRoutes,
-  registerTelegramNotificationRoutes
-} from './api/telegram.js';
-import {
   registerNotificationServerAdminRoutes,
   registerUserNotificationRoutes
 } from './api/notifications.js';
-import { pruneTelegramNotifications, rescueTelegramNotifications } from './integrations/telegram/notifications.js';
 import { ChannelRoom } from './do/ChannelRoom.js';
 import { Scheduler } from './do/Scheduler.js';
 import { UserInbox } from './do/UserInbox.js';
@@ -103,7 +96,6 @@ app.get('/api/site', async (c) => {
   return c.json({ site });
 });
 
-registerTelegramPublicRoutes(app);
 registerInstanceBridgePublicRoutes(app);
 registerLoginVerificationPublicRoutes(app);
 
@@ -296,9 +288,7 @@ registerStorageRoutes(app);
 registerMaintenanceRoutes(app);
 registerStealthRoutes(app);
 registerLoginVerificationRoutes(app);
-registerTelegramAdminRoutes(app);
 registerNotificationServerAdminRoutes(app);
-registerTelegramNotificationRoutes(app);
 registerUserNotificationRoutes(app);
 registerInstanceBridgeRoutes(app);
 
@@ -354,9 +344,9 @@ app.onError((error, c) => {
 export default {
   fetch: createSiteEntry(app.fetch),
   async scheduled(controller, env, ctx) {
-    const tasks = [rescueBridgeDeliveries(env), rescueTelegramNotifications(env)];
+    const tasks = [rescueBridgeDeliveries(env)];
     // 免费账户的 cron 数量是账户级上限；复用 15 分钟触发器，在 UTC 19:00 的轮次追加每日 GC。
-    if (shouldRunDailyGc(controller.scheduledTime)) tasks.push(runScheduledGc(env), pruneTelegramNotifications(env));
+    if (shouldRunDailyGc(controller.scheduledTime)) tasks.push(runScheduledGc(env));
     ctx.waitUntil(Promise.all(tasks));
   }
 };
@@ -364,4 +354,4 @@ export function shouldRunDailyGc(scheduledTime) {
   const time = new Date(scheduledTime);
   return time.getUTCHours() === 19 && time.getUTCMinutes() === 0;
 }
-export { ChannelRoom, Scheduler, UserInbox, InstanceBridge, VoiceCall, TelegramNotifications };
+export { ChannelRoom, Scheduler, UserInbox, InstanceBridge, VoiceCall };

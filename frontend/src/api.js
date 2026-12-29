@@ -338,23 +338,6 @@ export default {
   adminSiteSettings() {
     return request('/admin/site-settings');
   },
-  adminTelegram() {
-    return request('/admin/telegram');
-  },
-  telegramNotifications() {
-    return request('/me/telegram-notifications');
-  },
-  createTelegramNotificationLink() {
-    return request('/me/telegram-notifications/link', { method: 'POST' });
-  },
-  updateTelegramNotifications(payload) {
-    return request('/me/telegram-notifications', {
-      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: payload
-    });
-  },
-  disconnectTelegramNotifications() {
-    return request('/me/telegram-notifications', { method: 'DELETE' });
-  },
   userNotifications() {
     return request('/me/notifications');
   },
@@ -381,30 +364,6 @@ export default {
       headers: { 'Content-Type': 'application/json' },
       body: payload
     });
-  },
-  saveAdminTelegramConfig(payload) {
-    return request('/admin/telegram/config', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: payload
-    });
-  },
-  createAdminTelegramMapping(payload) {
-    return request('/admin/telegram/mappings', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: payload
-    });
-  },
-  updateAdminTelegramMapping(mappingId, payload) {
-    return request(`/admin/telegram/mappings/${mappingId}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: payload
-    });
-  },
-  deleteAdminTelegramMapping(mappingId) {
-    return request(`/admin/telegram/mappings/${mappingId}`, { method: 'DELETE' });
   },
   listAdminRegisterLinks() {
     return request('/admin/register-links');

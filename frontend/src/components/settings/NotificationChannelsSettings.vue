@@ -37,7 +37,8 @@ const channelNames: Record<string, string> = {
   bark: 'Bark',
   notifyme: 'NotifyMe',
   ntfy: 'ntfy',
-  webhook: 'Webhook'
+  webhook: 'Webhook',
+  telegram: 'Telegram'
 };
 
 function channelOf(name: string): ChannelState | undefined {
@@ -137,7 +138,7 @@ onMounted(() => {
     </p>
 
     <template v-else>
-      <div v-for="name in ['bark', 'notifyme', 'ntfy', 'webhook']" :key="name" class="notify-channel">
+      <div v-for="name in ['bark', 'notifyme', 'ntfy', 'webhook', 'telegram']" :key="name" class="notify-channel">
         <div class="notify-channel__head">
           <strong>{{ channelNames[name] }}</strong>
           <label class="notify-switch">
@@ -218,7 +219,7 @@ onMounted(() => {
           <template v-else-if="name === 'webhook'">
             <label class="notify-field">
               <span>{{ t('settings.notifyUrl') }}</span>
-              <input v-model.trim="configOf('webhook').url" type="url" autocomplete="off" placeholder="https://example.com/edgechat-hook" />
+              <input v-model.trim="configOf('webhook').url" type="url" autocomplete="off" placeholder="https://example.com/skychat-hook" />
             </label>
             <label class="notify-field">
               <span>{{ t('settings.notifySecret') }}</span>
@@ -231,6 +232,18 @@ onMounted(() => {
               </select>
             </label>
             <p class="notify-hint">{{ t('settings.notifyWebhookHint') }}</p>
+          </template>
+
+          <template v-else-if="name === 'telegram'">
+            <label class="notify-field">
+              <span>{{ t('settings.notifyTelegramBotToken') }}</span>
+              <input v-model.trim="configOf('telegram').botToken" type="password" autocomplete="off" placeholder="123456789:AA..." />
+            </label>
+            <label class="notify-field">
+              <span>{{ t('settings.notifyTelegramChatId') }}</span>
+              <input v-model.trim="configOf('telegram').chatId" type="text" inputmode="numeric" autocomplete="off" placeholder="123456789" />
+            </label>
+            <p class="notify-hint">{{ t('settings.notifyTelegramHint') }}</p>
           </template>
 
           <div class="notify-actions">

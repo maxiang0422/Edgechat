@@ -136,7 +136,9 @@ export function registerUserNotificationRoutes(app) {
 				true,
 			);
 			const servers = await getNotificationServers(c.env.DB);
-			await sendTestNotification(channel, config, servers);
+			// 测试通知同样带推送链接：点通知打开网站。回退 origin 取本次请求的 origin
+			//（管理员在站内点的测试，origin 就是站点地址）。
+			await sendTestNotification(channel, config, servers, new URL(c.req.url).origin);
 			return c.json({ ok: true });
 		} catch (error) {
 			return c.json({ ok: false, error: error?.message || "发送失败" });
@@ -156,6 +158,10 @@ export function registerNotificationServerAdminRoutes(app) {
 				!normalizeNotificationServerUrl(payload[key])) {
 				return errorResponse("通知服务器地址不正确");
 			}
+		}
+		if (payload.siteUrl !== undefined && String(payload.siteUrl || "").trim() !== "" &&
+			!normalizeNotificationServerUrl(payload.siteUrl)) {
+			return errorResponse("推送链接地址不正确");
 		}
 		return c.json(await updateNotificationServers(c.env.DB, payload));
 	});

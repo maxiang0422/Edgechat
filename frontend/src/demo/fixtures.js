@@ -263,7 +263,7 @@ export function createDemoFixtures(locale = getLocale()) {
         attachment: {
           key: '/logo.svg',
           url: '/logo.svg',
-          name: 'edgechat-logo.svg',
+          name: 'skychat-logo.svg',
           type: 'image/svg+xml',
           size: 8420
         }
@@ -376,7 +376,7 @@ export function createDemoFixtures(locale = getLocale()) {
   };
 
   return {
-    site: { siteName: 'EdgeChat Demo', siteIconUrl: '/logo.svg', loginBgUrl: '', newsUrl: '', mailUrl: '', colorTheme: 'default' },
+    site: { siteName: 'SkyChat Demo', siteIconUrl: '/logo.svg', loginBgUrl: '', newsUrl: '', mailUrl: '', colorTheme: 'default' },
     session: {
       token: 'edgechat-demo-session',
       userId: 1,
@@ -425,30 +425,17 @@ export function createDemoFixtures(locale = getLocale()) {
         createdAt: '2026-08-08T06:00:00.000Z'
       }
     ],
-    telegram: {
-      config: {
-        configured: true,
-        botUsername: 'edgechat_demo_bot',
-        webhookUrl: 'https://edgechat-demo.workers.dev/api/telegram/webhook'
-      },
-      mappings: [
-        {
-          id: 1,
-          channelId: 3,
-          channelName: copy.telegramName,
-          channelKind: 'public',
-          telegramChatTitle: copy.telegramChatTitle,
-          telegramChatId: '-1002345678901',
-          enabled: true
-        }
-      ]
+    notifyServers: {
+      barkServer: 'https://api.day.app',
+      notifymeServer: 'https://notifyme-server.wzn556.top',
+      ntfyServer: 'https://ntfy.sh',
+      siteUrl: ''
     },
     nextUserId: 8,
     nextChannelId: 5,
     nextDmId: 11,
     nextMessageId: 150,
     nextInviteId: 3,
-    nextMappingId: 2,
     fixtureTime: FIXTURE_TIME,
     // realtime/api 模拟 Telegram 回流等动态文案时复用同一语言的示例文本。
     copy

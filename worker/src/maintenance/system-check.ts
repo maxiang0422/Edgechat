@@ -20,7 +20,6 @@ interface MaintenanceEnv {
   SCHEDULER?: Namespace;
   INSTANCE_BRIDGE?: Namespace;
   VOICE_CALL?: Namespace;
-  TELEGRAM_NOTIFICATIONS?: Namespace;
   [key: string]: unknown;
 }
 type CheckStatus = 'ok' | 'error' | 'missing' | 'disabled' | 'blocked';
@@ -94,7 +93,7 @@ export async function runSystemCheck(env: MaintenanceEnv, { timeoutMs = 8000 } =
     }, timeoutMs);
     return [connectivity, schema];
   };
-  const [dbChecks, kv, r2, room, inbox, scheduler, bridge, call, notifications] = await Promise.all([
+  const [dbChecks, kv, r2, room, inbox, scheduler, bridge, call] = await Promise.all([
     database(),
     env.SESSIONS ? probe('sessions', async () => { await env.SESSIONS?.get('__edgechat_health__'); return {}; }, timeoutMs) : absent('sessions'),
     hasFileStorage(env) ? probe('files', async () => { await getFileStorage(env)?.list({ limit: 1 }); return {}; }, timeoutMs) : absent('files', true),
@@ -102,11 +101,10 @@ export async function runSystemCheck(env: MaintenanceEnv, { timeoutMs = 8000 } =
     checkObject('userInbox', env.USER_INBOX, 'UserInbox', timeoutMs),
     checkObject('scheduler', env.SCHEDULER, 'Scheduler', timeoutMs),
     checkObject('instanceBridge', env.INSTANCE_BRIDGE, 'InstanceBridge', timeoutMs),
-    checkObject('voiceCall', env.VOICE_CALL, 'VoiceCall', timeoutMs),
-    checkObject('telegramNotifications', env.TELEGRAM_NOTIFICATIONS, 'TelegramNotifications', timeoutMs)
+    checkObject('voiceCall', env.VOICE_CALL, 'VoiceCall', timeoutMs)
   ]);
   const environment = inspectEnvironment(env);
-  const checks: Check[] = [...dbChecks, kv, r2, room, inbox, scheduler, bridge, call, notifications, {
+  const checks: Check[] = [...dbChecks, kv, r2, room, inbox, scheduler, bridge, call, {
     id: 'environment', status: environment.some((item) => item.required && !item.present) ? 'missing' : 'ok',
     code: 'presence_only', durationMs: 0
   }];

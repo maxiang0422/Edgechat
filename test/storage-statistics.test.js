@@ -28,15 +28,16 @@ function storageScanHandler() {
   return handler;
 }
 
-test('R2 object keys resolve to users, Telegram, and unknown owners', () => {
+test('R2 object keys resolve to users and unknown owners', () => {
   assert.deepEqual(storageOwnerFromObjectKey('12/file.png'), {
     key: 'user:12',
     type: 'user',
     userId: 12
   });
+  // Telegram 互通已移除：历史 telegram/ 前缀的旧附件归入 system:unknown。
   assert.deepEqual(storageOwnerFromObjectKey('telegram/chat/file.bin'), {
-    key: 'system:telegram',
-    type: 'telegram',
+    key: 'system:unknown',
+    type: 'unknown',
     userId: null
   });
   assert.deepEqual(storageOwnerFromObjectKey('legacy/file.bin'), {
@@ -63,8 +64,8 @@ test('one R2 page is aggregated without exposing object keys', () => {
       latestUploadedAt: '2026-08-12T00:00:00.000Z'
     },
     {
-      ownerKey: 'system:telegram',
-      ownerType: 'telegram',
+      ownerKey: 'system:unknown',
+      ownerType: 'unknown',
       ownerId: null,
       objectCount: 1,
       bytes: 50,

@@ -47,7 +47,7 @@ test('RBAC：只读子管理员、普通用户与仅用户权限的模块隔离'
   assert.equal(snapshot.isSuperAdmin, false); assert.equal(snapshot.canAccessAdmin, true); assert.deepEqual(snapshot.permissions, ['users.read']);
   assert.equal((await h.request('/admin/users', null, { token: h.delegate.token })).status, 200);
   assert.ok((await h.request('/admin/users', null, { token: h.delegate.token })).body.users.every((user) => !('permissions' in user)));
-  for (const path of ['/admin/overview', '/admin/site-settings', '/admin/register-links', '/admin/storage', '/admin/storage/scan', '/admin/telegram', '/admin/instance-bridge', '/admin/maintenance', '/admin/rbac/roles', '/admin/audit', '/admin/dms', '/admin/channels']) {
+  for (const path of ['/admin/overview', '/admin/site-settings', '/admin/register-links', '/admin/storage', '/admin/storage/scan', '/admin/notification-servers', '/admin/instance-bridge', '/admin/maintenance', '/admin/rbac/roles', '/admin/audit', '/admin/dms', '/admin/channels']) {
     assert.equal((await h.request(path, null, { token: h.delegate.token })).status, 403, path);
     assert.equal((await h.request(path, null, { token: h.regular.token })).status, 403, path);
   }
@@ -65,7 +65,7 @@ test('RBAC：普通组不可修改、未知权限和缺少依赖拒绝、全选�
   assert.equal((await h.request(`/admin/rbac/roles/${role.id}`, null, { method: 'DELETE' })).status, 409);
   for (const path of ['/admin/rbac/roles', '/admin/stealth', '/admin/audit']) assert.equal((await h.request(path, null, { token: h.delegate.token })).status, 403);
   assert.equal((await h.request('/admin/users/3/reset-password', { password: 'takeover' }, { token: h.delegate.token })).status, 403);
-  assert.equal((await h.request('/admin/telegram/config', { botToken: 'not-a-token' }, { method: 'PUT', token: h.delegate.token })).status, 403);
+  assert.equal((await h.request('/admin/notification-servers', { barkServer: 'https://example.test' }, { method: 'PUT', token: h.delegate.token })).status, 403);
   assert.throws(() => h.database.run("INSERT INTO rbac_role_permissions VALUES (1, 'users.read')"), /rbac_default_protected/);
   assert.deepEqual(togglePermission(['users.read', 'users.ban'], 'users.read', false), []);
 });
@@ -178,7 +178,7 @@ test('RBAC：所有后台路由均登记策略，新权限不会自动授予已�
     }
   }
   assert.equal(resolvePolicy('GET', '/api/admin/undeclared'), null);
-  assert.equal(ADMIN_PERMISSIONS.length, 21);
+  assert.equal(ADMIN_PERMISSIONS.length, 20);
 });
 
 test('RBAC：旧实例一次性迁移保留管理员与普通用户，不解封或覆盖数据', async () => {
@@ -206,23 +206,17 @@ test('RBAC：Cookie 同源、管理 query token 与授权基础设施失败', as
   assert.equal(result.status, 503); assert.doesNotMatch(JSON.stringify(result.body), /offline details|stack/);
 });
 
-test('RBAC：桥接候选、映射 ID 与写事务采用同一群主范围', async () => {
-  const h = await harness(); await h.grant(['telegram.read', 'telegram.mappings.manage', 'instance_bridge.read', 'instance_bridge.manage']);
+test('RBAC：桥接候选与写事务采用同一群主范围', async () => {
+  const h = await harness(); await h.grant(['instance_bridge.read', 'instance_bridge.manage']);
   h.database.run("INSERT INTO channels (id, name, kind, created_by) VALUES (10, 'mine', 'private', 2), (11, 'other', 'private', 3)");
   h.database.run("INSERT INTO channel_members (channel_id, user_id, role) VALUES (10, 2, 'owner'), (11, 3, 'owner')");
-  h.database.run("INSERT INTO telegram_mappings (channel_id, telegram_chat_id) VALUES (10, '-10'), (11, '-11')");
   const delegate = { token: h.delegate.token };
-  const telegram = (await h.request('/admin/telegram', null, delegate)).body;
-  assert.deepEqual(telegram.channels.map((c) => c.id), [10]);
-  assert.deepEqual(telegram.mappings.map((m) => m.channelId), [10]);
-  assert.equal((await h.request('/admin/telegram/mappings/2', { enabled: false }, { ...delegate, method: 'PATCH' })).status, 403);
-  assert.equal((await h.request('/admin/telegram/mappings/1', { enabled: false }, { ...delegate, method: 'PATCH' })).status, 200);
   assert.deepEqual((await h.request('/admin/instance-bridge', null, delegate)).body.channels.map((c) => c.id), [10]);
   assert.equal((await h.request('/admin/instance-bridge/invitations', { channelId: 11 }, delegate)).status, 403);
-  const context = { session: h.delegate, policy: resolvePolicy('PATCH', '/api/admin/telegram/mappings/1', { enabled: true }), target: 1 };
+  const context = { session: h.delegate, policy: resolvePolicy('POST', '/api/admin/instance-bridge/invitations', { channelId: 10 }), target: 10 };
   h.database.run("UPDATE channel_members SET role = 'member' WHERE channel_id = 10 AND user_id = 2");
-  await assert.rejects(() => runAuthorizedBatch(h.env.DB, context, [h.env.DB.prepare('UPDATE telegram_mappings SET enabled = 1 WHERE id = 1')]), (e) => e.status === 403);
-  assert.equal((await h.env.DB.prepare('SELECT enabled FROM telegram_mappings WHERE id = 1').first()).enabled, 0);
+  await assert.rejects(() => runAuthorizedBatch(h.env.DB, context, [h.env.DB.prepare("INSERT INTO instance_bindings (id, channel_id) VALUES ('probe', 10)")]), (e) => e.status === 403);
+  assert.equal((await h.env.DB.prepare("SELECT COUNT(*) AS n FROM instance_bindings WHERE id = 'probe'").first()).n, 0);
 });
 
 test('RBAC：存储只读快照、扫描限速与撤权后继续扫描拒绝', async () => {

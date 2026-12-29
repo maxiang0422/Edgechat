@@ -64,6 +64,11 @@ export const D1_MIGRATIONS = [
   {
     id: "2026-08-12-telegram-bridge",
     file: "worker/migrations/2026-08-12-telegram-bridge.sql",
+    // Telegram 互通已于 2026-12-29 移除：本迁移 SQL 里创建的 telegram_bridge_config /
+    // telegram_mappings / idx_telegram_mappings_channel 不再登记为产物，否则新库
+    // schema（已无这些表）会被判定为“只完成了一部分”而阻断部署；messages 的
+    // 外部发送者列仍是现行结构，继续登记。旧库的 Telegram 表由
+    // 2026-12-29-remove-telegram-interop / 修复清单删除。
     artifacts: [
       "column:messages.sender_kind",
       "column:messages.external_sender_id",
@@ -71,10 +76,7 @@ export const D1_MIGRATIONS = [
       "column:messages.external_sender_avatar_url",
       "column:messages.source",
       "column:messages.source_message_id",
-      "table:telegram_bridge_config",
-      "table:telegram_mappings",
       "index:idx_messages_external_source",
-      "index:idx_telegram_mappings_channel",
     ],
   },
   {
@@ -207,7 +209,10 @@ export const D1_MIGRATIONS = [
   {
     id: "2026-09-26-telegram-notifications",
     file: "worker/migrations/2026-09-26-telegram-notifications.sql",
-    artifacts: ["table:telegram_notification_users", "table:telegram_notification_outbox", "index:idx_telegram_notification_due"],
+    // Telegram 互通已于 2026-12-29 移除：本迁移只建 Telegram 通知表，产物为空，
+    // 规划器恒判为基线，不再创建已删的表；旧库的这些表由
+    // 2026-12-29-remove-telegram-interop / 修复清单删除。
+    artifacts: [],
   },
   {
     id: "2026-10-05-user-login-info",
@@ -236,10 +241,8 @@ export const D1_MIGRATIONS = [
   {
     id: "2026-10-11-telegram-notification-budgets",
     file: "worker/migrations/2026-10-11-telegram-notification-budgets.sql",
-    artifacts: ["column:telegram_notification_users.next_notification_at", "column:telegram_notification_outbox.sender_id",
-      "column:telegram_notification_outbox.created_at", "table:telegram_notification_gate",
-      "index:idx_telegram_notification_sender", "index:idx_telegram_notification_recipient",
-      "index:idx_telegram_notification_created", "index:idx_telegram_notification_message"],
+    // 同 2026-09-26-telegram-notifications：只改 Telegram 通知表，产物为空，恒判基线。
+    artifacts: [],
   },
   {
     id: "2026-10-23-conversation-query-index",
@@ -249,7 +252,8 @@ export const D1_MIGRATIONS = [
   {
     id: "2026-10-31-telegram-direct-messages",
     file: "worker/migrations/2026-10-31-telegram-direct-messages.sql",
-    artifacts: ["table:telegram_dm_prompts", "trigger:clear_telegram_prompt_after_rebind"],
+    // 同 2026-09-26-telegram-notifications：只建 Telegram 私信提示表和触发器，产物为空，恒判基线。
+    artifacts: [],
   },
   {
     id: "2026-12-29-friend-requests",
@@ -268,6 +272,10 @@ export const D1_MIGRATIONS = [
   {
     id: "2026-12-29-remove-general-channel",
     file: "worker/migrations/2026-12-29-remove-general-channel.sql",
+    // 2026-12-29 修正：Telegram 互通移除后新库没有 telegram_notification_outbox
+    // 表，SQL 里加了 CREATE TABLE IF NOT EXISTS 兜底；旧校验值登记在
+    // compatibleChecksums，线上已登记旧值的库接受修正并更新 ledger。
+    compatibleChecksums: ["13f0e99a76c883e4662a4c8ba00975555c697e12e168caa012d6ec385560e7d4"],
     // 本迁移删除 general 频道及全部关联数据。仍带 general 触发器的旧库上，
     // 三个触发器产物齐全，规划器会把本迁移判定为基线而跳过，实际清理走修复清单
     // 的 2026-12-29-remove-general-triggers（两份文件里的删除语句一致）；
@@ -277,6 +285,39 @@ export const D1_MIGRATIONS = [
       "trigger:add_new_user_to_general",
       "trigger:prevent_general_member_removal",
       "trigger:protect_general_channel",
+    ],
+  },
+  {
+    id: "2026-12-29-remove-telegram-interop",
+    file: "worker/migrations/2026-12-29-remove-telegram-interop.sql",
+    // Telegram 互通已于 2026-12-29 移除。仍带这些表的旧库上，产物齐全，
+    // 规划器会把本迁移判定为基线而跳过，实际清理走修复清单的
+    // 2026-12-29-remove-telegram-tables（两份文件里的删除语句一致）；
+    // 表已被清掉的库走本迁移执行删除；新库无匹配表，是空操作，只登记基线。
+    // 本迁移排在 2026-12-29-remove-general-channel 之后：general 清理会
+    // DELETE telegram_notification_outbox 的行，须在删表之前执行。
+    rerunnable: true,
+    artifacts: [
+      "table:telegram_bridge_config",
+      "table:telegram_mappings",
+      "table:telegram_notification_users",
+      "table:telegram_notification_outbox",
+      "table:telegram_dm_prompts",
+      "table:telegram_notification_gate",
+      "trigger:clear_telegram_prompt_after_rebind",
+    ],
+  },
+  {
+    id: "2026-12-29-rename-site-to-skychat",
+    file: "worker/migrations/2026-12-29-rename-site-to-skychat.sql",
+    // 站点品牌由 Edgechat 更名为 SkyChat：本迁移只改 site_settings 里值恰好为
+    // 'Edgechat' 的 site_name 行（种子默认值）；后台自定义过的站点名不受影响。
+    // 值更新没有可识别的 schema 产物，登记一个永不存在的标记产物
+    // column:site_settings.skychat_site_name_marker，让规划器在未登记时执行
+    // 本迁移一次；执行后由 ledger 登记，之后跳过。新库种子值已是 'SkyChat'，
+    // 执行是空操作，只登记基线。
+    artifacts: [
+      "column:site_settings.skychat_site_name_marker",
     ],
   },
   {
@@ -291,6 +332,18 @@ export const D1_MIGRATIONS = [
       "column:user_notification_channels.last_notified_at",
       "column:user_notification_channels.created_at",
       "column:user_notification_channels.updated_at",
+    ],
+  },
+  {
+    id: "2026-12-29-user-notification-telegram-channel",
+    file: "worker/migrations/2026-12-29-user-notification-telegram-channel.sql",
+    // channel CHECK 增加 'telegram'：CHECK 无法 ALTER，只能重建表。
+    // CHECK 本身不是规划器能识别的产物（表和列在新旧库都存在），因此登记一个
+    // 永不存在的标记产物 column:user_notification_channels.telegram_channel_marker，
+    // 让规划器在未登记时执行本迁移；执行后由 ledger 登记，之后跳过。
+    // 本迁移排在 2026-12-29-user-notification-channels 之后（重建的是它建的表）。
+    artifacts: [
+      "column:user_notification_channels.telegram_channel_marker",
     ],
   },
 ];

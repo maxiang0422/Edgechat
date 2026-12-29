@@ -225,7 +225,7 @@ test("外部通知只投递私信和明确提及，不投递普通群消息或�
 		async countUnread() { return 1; },
 		async countMentions() { return 1; },
 		async notifyInbox() {},
-		async enqueueNotification(_env, event) { pushed.push([event.userId, event.kind]); },
+		async notifyChannels(_env, event) { pushed.push([event.userId, event.kind]); },
 	});
 	const message = { id: 10, sender: { kind: "local", id: 1 }, mentionUserIds: [2] };
 	await project({ DB: {} }, { room: { id: 3, kind: "private" }, senderId: 1, message });

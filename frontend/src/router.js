@@ -78,10 +78,10 @@ const router = createRouter({
           meta: { admin: true, adminTitleKey: 'admin.nav.invites', adminIcon: 'invites', transition: 'page' }
         },
         {
-          path: 'telegram',
-          name: 'admin-telegram',
-          component: () => import('./pages/AdminTelegramPage.vue'),
-          meta: { admin: true, adminTitleKey: 'admin.nav.telegram', adminIcon: 'telegram', transition: 'page' }
+          path: 'notifications',
+          name: 'admin-notifications',
+          component: () => import('./pages/AdminNotificationsPage.vue'),
+          meta: { admin: true, adminTitleKey: 'admin.nav.notifications', adminIcon: 'notifications', transition: 'page' }
         },
         {
           path: 'instance-bridge',

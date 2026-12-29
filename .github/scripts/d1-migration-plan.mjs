@@ -75,6 +75,19 @@ WHERE migration_id = ${sqlString(migration.id)};`,
         decisions.push({ id: migration.id, action: "normalize" });
         continue;
       }
+      // 已上线迁移的 SQL 原则上不可改；确需修正（如引用的表已被后续移除）时，
+      // 把旧校验值登记在清单的 compatibleChecksums 里，规划器接受旧值并把
+      // ledger 更新为新校验值，之后按新文件执行。
+      if (migration.compatibleChecksums?.includes(recordedChecksum)) {
+        chunks.push(`-- ${migration.id} 的 SQL 已修正，接受登记的旧校验值并更新 ledger。`);
+        chunks.push(
+          `UPDATE ${D1_MIGRATION_LEDGER}
+SET checksum = ${sqlString(checksums.current)}
+WHERE migration_id = ${sqlString(migration.id)};`,
+        );
+        decisions.push({ id: migration.id, action: "normalize" });
+        continue;
+      }
       throw new Error(`迁移 ${migration.id} 已执行，但文件校验值发生变化`);
     }
 

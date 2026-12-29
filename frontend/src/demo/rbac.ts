@@ -32,10 +32,6 @@ export function authorizeDemoAdmin(path: string, method: string, body) {
     if (target.id === demoState.session.userId && (policy.id === 'users.delete' || body.isDisabled)) fail('不能删除或封禁自己的账号');
   }
   if (policy.scope === 'group' && !demoOwnsGroup(Number(body.channelId))) fail('没有此操作权限');
-  if (policy.scope === 'telegram') {
-    const mapping = demoState.telegram.mappings.find((m) => m.id === Number(targetId));
-    if (!mapping || !demoOwnsGroup(mapping.channelId)) fail('没有此操作权限');
-  }
   if (policy.scope === 'bridge') {
     const binding = demoState.instanceBindings?.find((b) => b.id === targetId);
     if (!binding || !demoOwnsGroup(binding.channelId)) fail('没有此操作权限');

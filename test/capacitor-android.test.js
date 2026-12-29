@@ -48,7 +48,7 @@ test("Capacitor Android CI builds an independent tested APK", () => {
 	assert.match(workflow, /android-actions\/setup-android@v3[\s\S]*packages: platform-tools/);
 	assert.match(workflow, /gradle\/actions\/wrapper-validation@v4/);
 	assert.match(workflow, /npm run build:capacitor/);
-	assert.match(workflow, /edgechat-capacitor-debug/);
+	assert.match(workflow, /skychat-capacitor-debug/);
 	assert.match(
 		workflow,
 		/capacitor\/android\/app\/build\/outputs\/apk\/debug\/app-debug\.apk/,

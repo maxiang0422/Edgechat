@@ -1,6 +1,6 @@
 {
   "appId": "com.edgechat.web",
-  "appName": "EdgeChat Web",
+  "appName": "SkyChat Web",
   "webDir": "../frontend/dist",
   "android": {
     "allowMixedContent": false,
