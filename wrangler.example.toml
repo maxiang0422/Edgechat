@@ -104,6 +104,14 @@ class_name = "VoiceCall"
 tag = "v4"
 new_sqlite_classes = ["VoiceCall"]
 
+# v5 只留迁移记录、不留 binding：TelegramNotifications 已退役（binding 与代码都已删），
+# 但这个 tag 已应用到线上脚本，DO migration 链只能追加、不能删。删掉它会让 wrangler
+# 找不到已部署的 tag 而从头重放 v1，ChannelRoom 以 10074 失败（见 #43）。
+# 如需彻底删除该命名空间与数据，另加新 tag 的 deleted_classes 迁移，不要动 v5。
+[[migrations]]
+tag = "v5"
+new_sqlite_classes = ["TelegramNotifications"]
+
 [assets]
 directory = "./frontend/dist"
 not_found_handling = "single-page-application"
