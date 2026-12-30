@@ -15,7 +15,7 @@ const loading = ref(false);
 const saving = ref(false);
 const error = ref('');
 const success = ref('');
-const servers = reactive({ barkServer: '', notifymeServer: '', ntfyServer: '', siteUrl: '' });
+const servers = reactive({ barkServer: '', notifymeServer: '', ntfyServer: '', siteUrl: '', fullText: false });
 
 async function loadServers() {
   loading.value = true;
@@ -74,6 +74,13 @@ onMounted(loadServers);
         <input v-model.trim="servers.siteUrl" type="url" autocomplete="off" placeholder="https://chat.example.com" />
         <small class="muted">{{ t('telegram.notificationSiteUrlHint') }}</small>
       </label>
+      <label class="field field--check">
+        <span class="field--check__row">
+          <input v-model="servers.fullText" type="checkbox" />
+          <span>{{ t('telegram.notificationFullText') }}</span>
+        </span>
+        <small class="muted">{{ t('telegram.notificationFullTextHint') }}</small>
+      </label>
       <UiButton type="submit" :disabled="saving || loading">
         <Save :size="16" />
         {{ saving ? t('common.saving') : t('common.save') }}
@@ -96,8 +103,31 @@ onMounted(loadServers);
         <span>{{ t('telegram.notificationSiteUrl') }}</span>
         <code>{{ servers.siteUrl }}</code>
       </div>
+      <div class="telegram-webhook-row">
+        <span>{{ t('telegram.notificationFullText') }}</span>
+        <code>{{ servers.fullText ? t('common.enabled') : t('common.disabled') }}</code>
+      </div>
     </div>
   </UiSurface>
 </template>
 
 <style scoped src="../../styles/admin/telegram.css"></style>
+
+<style scoped>
+.field--check {
+  grid-column: 1 / -1;
+}
+
+.field--check__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.field--check__row input {
+  width: 16px;
+  height: 16px;
+  accent-color: #229ed9;
+}
+</style>

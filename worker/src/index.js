@@ -243,6 +243,16 @@ app.post('/api/auth/change-password', async (c) => {
     .bind(hashed.hash, hashed.salt, session.userId)
     .run();
 
+  // 改密码不再踢掉卡片等设备会话：把该用户全部未撤销设备会话的版本同步到新版本；
+  // 网页会话（KV 里无 deviceSessionId）仍按旧逻辑失效，被盗用的浏览器会话照样被踢。
+  await c.env.DB.prepare(
+    `UPDATE device_sessions
+     SET session_version = (SELECT session_version FROM users WHERE id = ?)
+     WHERE user_id = ? AND revoked_at IS NULL`
+  )
+    .bind(session.userId, session.userId)
+    .run();
+
   const nextSession = {
     ...session,
     sessionVersion: Number(session.sessionVersion || 0) + 1

@@ -573,6 +573,51 @@ test("个人 Telegram 通道迁移重建 user_notification_channels 并放宽 CH
 	db.close();
 });
 
+test("移除 Webhook 通道迁移删 webhook 行并收窄 CHECK", async () => {
+	const migration = D1_MIGRATIONS.find((item) => item.id === "2026-12-30-remove-webhook-channel");
+	const plan = await buildD1MigrationPlan({
+		migrations: [migration],
+		repairs: D1_REPAIRS,
+		appliedMigrations: new Map(),
+		artifacts: new Set(),
+		readSql: readMigration,
+	});
+	assert.deepEqual(plan.decisions, [
+		{ id: "2026-12-30-remove-webhook-channel", action: "apply" },
+	]);
+
+	const db = new SQL.Database();
+	db.exec(`
+		CREATE TABLE users (id INTEGER PRIMARY KEY, username TEXT NOT NULL UNIQUE);
+		CREATE TABLE user_notification_channels (
+			user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+			channel TEXT NOT NULL CHECK (channel IN ('bark', 'notifyme', 'ntfy', 'webhook', 'telegram')),
+			status INTEGER NOT NULL DEFAULT 1 CHECK (status IN (0, 1)),
+			config TEXT NOT NULL DEFAULT '{}',
+			last_notified_at TEXT NOT NULL DEFAULT '1970-01-01 00:00:00',
+			created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			PRIMARY KEY (user_id, channel)
+		);
+		INSERT INTO users (id, username) VALUES (1, 'alice');
+		INSERT INTO user_notification_channels (user_id, channel, status, config)
+		VALUES (1, 'bark', 1, '{"key":"testkey123"}'),
+			(1, 'webhook', 1, '{"url":"https://hooks.example.test/x","retry":0}');
+	`);
+	assert.equal(count(db, "user_notification_channels", "channel = 'webhook'"), 1);
+	db.exec(`BEGIN;\n${plan.sql}\nCOMMIT;`);
+	// webhook 行被删掉，旧 bark 行保留；新 webhook 行写不进去，telegram 行仍可写。
+	assert.equal(count(db, "user_notification_channels", "channel = 'webhook'"), 0);
+	assert.equal(count(db, "user_notification_channels", "channel = 'bark'"), 1);
+	assert.throws(
+		() => db.run("INSERT INTO user_notification_channels (user_id, channel, status, config) VALUES (1, 'webhook', 1, '{}')"),
+		/CHECK constraint failed/,
+	);
+	db.run("INSERT INTO user_notification_channels (user_id, channel, status, config) VALUES (1, 'telegram', 1, '{\"botToken\":\"123456:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"chatId\":\"123456789\"}')");
+	assert.equal(count(db, "user_notification_channels", "channel = 'telegram'"), 1);
+	db.close();
+});
+
 test("旧数据库只执行缺失的邀请次数迁移", async () => {
 	const inviteMigrationIndex = D1_MIGRATIONS.findIndex(
 		(migration) => migration.id === "2026-07-29-registration-invite-usage",

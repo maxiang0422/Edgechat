@@ -543,14 +543,14 @@ BEGIN
   SELECT RAISE(ABORT, 'r2_local_object_unavailable');
 END;
 
--- 个人推送通知（Bark / NotifyMe / ntfy / Webhook / Telegram）：每人每通道一份配置。
+-- 个人推送通知（Bark / NotifyMe / ntfy / Telegram）：每人每通道一份配置。
 -- 开关约定：1 = 开启，0 = 关闭。
--- 凭证（Bark key、NotifyMe uuid、ntfy token、Webhook secret、Telegram botToken）
+-- 凭证（Bark key、NotifyMe uuid、ntfy token、Telegram botToken）
 -- 与加密密钥明文存在 config JSON 里，读接口脱敏。
 -- last_notified_at 是每收件人每通道 1 分钟节流的原子 claim 位。
 CREATE TABLE IF NOT EXISTS user_notification_channels (
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  channel TEXT NOT NULL CHECK (channel IN ('bark', 'notifyme', 'ntfy', 'webhook', 'telegram')),
+  channel TEXT NOT NULL CHECK (channel IN ('bark', 'notifyme', 'ntfy', 'telegram')),
   status INTEGER NOT NULL DEFAULT 1 CHECK (status IN (0, 1)),
   config TEXT NOT NULL DEFAULT '{}',
   last_notified_at TEXT NOT NULL DEFAULT '1970-01-01 00:00:00',

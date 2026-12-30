@@ -28,7 +28,6 @@ import {
 	sendNtfy,
 	sendNotifyMe,
 	sendTelegram,
-	sendWebhook,
 } from '../worker/src/integrations/notification-channels/send.js';
 
 const SQL = await initSqlJs();
@@ -143,10 +142,7 @@ test('配置：各通道校验与归一化', () => {
 	assert.throws(() => validateChannelConfig('notifyme', { uuid: 'uuid-1234', server: 'ftp://x' }, true), /服务器地址不正确/);
 	assert.equal(validateChannelConfig('ntfy', { topic: 'abc', priority: 'bogus' }, true).priority, 'default');
 	assert.throws(() => validateChannelConfig('ntfy', { topic: 'bad topic!' }, true), /ntfy topic 不正确/);
-	assert.equal(validateChannelConfig('webhook', { url: 'https://example.com/hook', retry: 9 }, true).retry, 0);
-	assert.equal(validateChannelConfig('webhook', { url: 'https://example.com/hook', retry: 3 }, true).retry, 3);
-	assert.throws(() => validateChannelConfig('webhook', { url: 'http://192.168.1.1/hook' }, true), /不能使用 IP 地址/);
-	assert.throws(() => validateChannelConfig('webhook', { url: '' }, true), /Webhook 地址不正确/);
+	assert.throws(() => validateChannelConfig('webhook', {}, true), /未知的提醒通道/);
 	assert.deepEqual(validateChannelConfig('telegram', { botToken: '123456:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', chatId: '123456789' }, true), {
 		botToken: '123456:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', chatId: '123456789',
 	});
@@ -156,7 +152,7 @@ test('配置：各通道校验与归一化', () => {
 	assert.throws(() => validateChannelConfig('unknown', {}, true), /未知的提醒通道/);
 });
 
-test('内容：标题 + 8 字符预览 + 站内链接，Webhook 只含最小字段', () => {
+test('内容：标题 + 8 字符预览 + 站内链接', () => {
 	const content = buildNotificationContent({
 		kind: 'dm',
 		room: { id: 10, kind: 'dm', name: '' },
@@ -170,12 +166,6 @@ test('内容：标题 + 8 字符预览 + 站内链接，Webhook 只含最小字�
 	assert.equal(content.title, 'Alice');
 	assert.equal(content.preview, '你好世界这是一条…');
 	assert.equal(content.body, '你好世界这是一条…\n[有附件，请在站内查看]\n打开 SkyChat 查看：https://chat.example.test/?notificationRoomKind=dm&notificationRoomId=10');
-	assert.deepEqual(content.webhook, {
-		sender: 'Alice',
-		room: 'Alice',
-		preview: '你好世界这是一条…',
-		link: 'https://chat.example.test/?notificationRoomKind=dm&notificationRoomId=10',
-	});
 	const mention = buildNotificationContent({
 		kind: 'mention',
 		room: { id: 11, kind: 'public', name: 'Team' },
@@ -184,6 +174,37 @@ test('内容：标题 + 8 字符预览 + 站内链接，Webhook 只含最小字�
 	});
 	assert.equal(mention.title, 'Team · Bob');
 	assert.equal(mention.body, 'hi');
+});
+
+test('内容：发全文开关开且有链接时发全文，无链接时仍只发短预览', () => {
+	const base = {
+		kind: 'dm',
+		room: { id: 10, kind: 'dm', name: '' },
+		message: {
+			content: '你好世界这是一条很长的测试消息内容',
+			sender: { displayName: 'Alice' },
+			attachment: null,
+		},
+	};
+	const withLink = buildNotificationContent({
+		...base,
+		link: 'https://chat.example.test/?notificationRoomKind=dm&notificationRoomId=10',
+		fullText: true,
+	});
+	assert.equal(
+		withLink.body,
+		'你好世界这是一条很长的测试消息内容\n打开 SkyChat 查看：https://chat.example.test/?notificationRoomKind=dm&notificationRoomId=10',
+	);
+	// 开关开但没有可用链接时仍只发短预览。
+	const noLink = buildNotificationContent({ ...base, link: '', fullText: true });
+	assert.equal(noLink.body, '你好世界这是一条…');
+	// 开关关（默认）时有链接也只发预览。
+	const off = buildNotificationContent({
+		...base,
+		link: 'https://chat.example.test/?notificationRoomKind=dm&notificationRoomId=10',
+		fullText: false,
+	});
+	assert.equal(off.body, '你好世界这是一条…\n打开 SkyChat 查看：https://chat.example.test/?notificationRoomKind=dm&notificationRoomId=10');
 });
 
 test('发送：Bark 明文与加密请求体', async (t) => {
@@ -269,32 +290,11 @@ test('发送：Telegram 用自己的 Bot 发给自己的 Chat ID，失败时报�
 	);
 });
 
-test('发送：Webhook 按重试次数重发，耗尽后抛错', async (t) => {
-	let attempts = 0;
-	let failAlways = false;
-	const requests = mockFetch(t, () => {
-		attempts++;
-		return !failAlways && attempts >= 3 ? Response.json({ ok: true }) : new Response('boom', { status: 500 });
-	});
-	await sendWebhook({ url: 'https://hooks.example.test/x', secret: 's3cret', retry: 2 }, { sender: 'Alice', room: 'r', preview: 'hi', link: '' });
-	assert.equal(requests.length, 3);
-	assert.equal(requests[0].init.headers.Authorization, 's3cret');
-	assert.deepEqual(JSON.parse(requests[0].init.body), { sender: 'Alice', room: 'r', preview: 'hi', link: '' });
-
-	failAlways = true;
-	const before = attempts;
-	await assert.rejects(
-		sendWebhook({ url: 'https://hooks.example.test/x', retry: 1 }, { sender: 'Alice', room: 'r', preview: 'hi', link: '' }),
-		/Webhook 推送失败/,
-	);
-	assert.equal(attempts - before, 2);
-});
-
 test('API：读取默认全关，保存后密钥脱敏，掩码提交保留旧值', async (t) => {
 	const { request } = await harness();
 	const empty = await request('/me/notifications');
 	assert.equal(empty.status, 200);
-	assert.deepEqual(empty.payload.channels.map((c) => c.channel), ['bark', 'notifyme', 'ntfy', 'webhook', 'telegram']);
+	assert.deepEqual(empty.payload.channels.map((c) => c.channel), ['bark', 'notifyme', 'ntfy', 'telegram']);
 	assert.ok(empty.payload.channels.every((c) => c.status === 0));
 	assert.deepEqual(empty.payload.channels[0].config, { key: '', encryptKey: '', sound: 'minuet' });
 
@@ -341,10 +341,10 @@ test('API：校验失败返回 400，测试接口失败返回 ok:false 不抛错
 	mockFetch(t, () => new Response('bad gateway', { status: 502 }));
 	const failed = await request('/me/notifications/test', {
 		method: 'POST',
-		body: { channel: 'webhook', config: { url: 'https://hooks.example.test/x', retry: 0 } },
+		body: { channel: 'bark', config: { key: 'short' } },
 	});
 	assert.deepEqual(failed.payload.ok, false);
-	assert.match(failed.payload.error, /Webhook 推送失败/);
+	assert.match(failed.payload.error, /Bark key 不正确/);
 
 	const noChannel = await request('/me/notifications/test', { method: 'POST', body: { channel: 'signal' } });
 	assert.deepEqual(noChannel.payload, { ok: false, error: '未知的提醒通道' });
@@ -391,6 +391,7 @@ test('API：管理员通知服务器读写走 RBAC，空值恢复默认', async 
 		notifymeServer: 'https://notifyme-server.wzn556.top',
 		ntfyServer: 'https://ntfy.sh',
 		siteUrl: '',
+		fullText: false,
 	});
 
 	const forbidden = await request('/admin/notification-servers');
@@ -398,13 +399,14 @@ test('API：管理员通知服务器读写走 RBAC，空值恢复默认', async 
 
 	const saved = await request('/admin/notification-servers', {
 		token: admin.token, method: 'PUT',
-		body: { barkServer: 'https://bark.example.test/', notifymeServer: 'https://notifyme.example.test', siteUrl: 'bfk.de5.net' },
+		body: { barkServer: 'https://bark.example.test/', notifymeServer: 'https://notifyme.example.test', siteUrl: 'bfk.de5.net', fullText: true },
 	});
 	assert.equal(saved.status, 200);
 	assert.equal(saved.payload.barkServer, 'https://bark.example.test');
 	assert.equal(saved.payload.notifymeServer, 'https://notifyme.example.test');
 	assert.equal(saved.payload.ntfyServer, 'https://ntfy.sh');
 	assert.equal(saved.payload.siteUrl, 'https://bfk.de5.net');
+	assert.equal(saved.payload.fullText, true);
 
 	const invalid = await request('/admin/notification-servers', {
 		token: admin.token, method: 'PUT',
@@ -439,8 +441,7 @@ test('触发：DM 全推、群聊仅 @ 推、普通群聊不推', async (t) => {
 	database.run("INSERT INTO channels (id, kind, name) VALUES (10, 'dm', ''), (11, 'public', 'Team')");
 	database.run('INSERT INTO channel_members (channel_id, user_id) VALUES (10, 1), (10, 2), (11, 1), (11, 2)');
 	database.run(`INSERT INTO user_notification_channels (user_id, channel, status, config) VALUES
-		(2, 'bark', 1, '{"key":"testkey123","sound":"minuet"}'),
-		(2, 'webhook', 1, '{"url":"https://hooks.example.test/x","retry":0}')`);
+		(2, 'bark', 1, '{"key":"testkey123","sound":"minuet"}')`);
 	const env = { DB: createD1Adapter(database), SESSIONS: createKvAdapter() };
 	const requests = mockFetch(t, () => Response.json({}));
 	const message = (mentionUserIds = []) => ({
@@ -453,30 +454,28 @@ test('触发：DM 全推、群聊仅 @ 推、普通群聊不推', async (t) => {
 	});
 
 	await projectUnreadMessage(env, { room: { id: 10, kind: 'dm', name: '' }, senderId: 1, message: message() });
-	assert.equal(requests.length, 2);
+	assert.equal(requests.length, 1);
 	assert.equal(requests[0].url, 'https://api.day.app/push');
 	assert.equal(JSON.parse(requests[0].init.body).title, 'Alice');
 	assert.equal(JSON.parse(requests[0].init.body).body, '你好世界这是一条…');
-	assert.equal(requests[1].url, 'https://hooks.example.test/x');
-	assert.deepEqual(JSON.parse(requests[1].init.body), { sender: 'Alice', room: 'Alice', preview: '你好世界这是一条…', link: '' });
 
 	// 1 分钟内同一收件人同一通道只打扰一次：第二条私信不再外发。
 	await projectUnreadMessage(env, { room: { id: 10, kind: 'dm', name: '' }, senderId: 1, message: message() });
-	assert.equal(requests.length, 2);
+	assert.equal(requests.length, 1);
 
 	// 群聊无 @ 不推；@ 到才推。
 	await projectUnreadMessage(env, { room: { id: 11, kind: 'public', name: 'Team' }, senderId: 1, message: message() });
-	assert.equal(requests.length, 2);
+	assert.equal(requests.length, 1);
 	database.run("UPDATE user_notification_channels SET last_notified_at = '1970-01-01 00:00:00'");
 	await projectUnreadMessage(env, { room: { id: 11, kind: 'public', name: 'Team' }, senderId: 1, message: message([2]) });
-	assert.equal(requests.length, 4);
-	assert.equal(JSON.parse(requests[2].init.body).title, 'Team · Alice');
+	assert.equal(requests.length, 2);
+	assert.equal(JSON.parse(requests[1].init.body).title, 'Team · Alice');
 
 	// 拉黑后 DM 不推。
 	database.run("UPDATE user_notification_channels SET last_notified_at = '1970-01-01 00:00:00'");
 	database.run('INSERT INTO user_blocks (blocker_id, blocked_id) VALUES (2, 1)');
 	await projectUnreadMessage(env, { room: { id: 10, kind: 'dm', name: '' }, senderId: 1, message: message() });
-	assert.equal(requests.length, 4);
+	assert.equal(requests.length, 2);
 });
 
 test('触发：Telegram 个人通道 DM 全推、1 分钟内节流', async (t) => {
@@ -596,6 +595,56 @@ test('触发：推送链接未配时回退到请求 origin，再没有就不带�
 	database.run("UPDATE user_notification_channels SET last_notified_at = '1970-01-01 00:00:00'");
 	await projectUnreadMessage(env, { room: { id: 10, kind: 'dm', name: '' }, senderId: 1, message });
 	assert.equal(requests.length, 3);
+	assert.equal(JSON.parse(requests[2].init.body).url, undefined);
+});
+
+test('触发：发全文开关开且有链接时发全文，关时或无链接时只发预览', async (t) => {
+	const database = new SQL.Database();
+	t.after(() => database.close());
+	database.exec(schema);
+	for (const [id, name] of [[1, 'alice'], [2, 'bob']]) {
+		database.run(
+			'INSERT INTO users (id, username, display_name, password_hash, password_salt) VALUES (?, ?, ?, ?, ?)',
+			[id, name, name, 'hash', 'salt'],
+		);
+	}
+	database.run("INSERT INTO channels (id, kind, name) VALUES (10, 'dm', '')");
+	database.run('INSERT INTO channel_members (channel_id, user_id) VALUES (10, 1), (10, 2)');
+	database.run("INSERT INTO site_settings (setting_key, setting_value) VALUES ('notify_site_url', 'https://chat.example.test')");
+	database.run("INSERT INTO site_settings (setting_key, setting_value) VALUES ('notify_full_text', '1')");
+	database.run(`INSERT INTO user_notification_channels (user_id, channel, status, config) VALUES
+		(2, 'bark', 1, '{"key":"testkey123","sound":"minuet"}')`);
+	const env = { DB: createD1Adapter(database), SESSIONS: createKvAdapter() };
+	const requests = mockFetch(t, () => Response.json({}));
+	const message = {
+		id: 5,
+		content: '你好世界这是一条很长的测试消息内容',
+		mentionUserIds: [],
+		sender: { displayName: 'Alice' },
+		attachment: null,
+		createdAt: '2026-12-29 00:00:00',
+	};
+	const deepLink = 'https://chat.example.test/?notificationRoomKind=dm&notificationRoomId=10';
+
+	// 开关开且有链接：发全文。
+	await projectUnreadMessage(env, { room: { id: 10, kind: 'dm', name: '' }, senderId: 1, message });
+	assert.equal(requests.length, 1);
+	assert.equal(JSON.parse(requests[0].init.body).body, `你好世界这是一条很长的测试消息内容\n打开 SkyChat 查看：${deepLink}`);
+
+	// 开关关：只发预览。
+	database.run("UPDATE site_settings SET setting_value = '0' WHERE setting_key = 'notify_full_text'");
+	database.run("UPDATE user_notification_channels SET last_notified_at = '1970-01-01 00:00:00'");
+	await projectUnreadMessage(env, { room: { id: 10, kind: 'dm', name: '' }, senderId: 1, message });
+	assert.equal(requests.length, 2);
+	assert.equal(JSON.parse(requests[1].init.body).body, `你好世界这是一条…\n打开 SkyChat 查看：${deepLink}`);
+
+	// 开关开但没有可用链接：仍只发短预览。
+	database.run("UPDATE site_settings SET setting_value = '1' WHERE setting_key = 'notify_full_text'");
+	database.run("DELETE FROM site_settings WHERE setting_key = 'notify_site_url'");
+	database.run("UPDATE user_notification_channels SET last_notified_at = '1970-01-01 00:00:00'");
+	await projectUnreadMessage(env, { room: { id: 10, kind: 'dm', name: '' }, senderId: 1, message });
+	assert.equal(requests.length, 3);
+	assert.equal(JSON.parse(requests[2].init.body).body, '你好世界这是一条…');
 	assert.equal(JSON.parse(requests[2].init.body).url, undefined);
 });
 

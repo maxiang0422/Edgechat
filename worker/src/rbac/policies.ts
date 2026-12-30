@@ -24,7 +24,7 @@ export const ADMIN_POLICIES = [
   policy('site.read', 'GET', 'site-settings', ['site.read']),
   policy('site.update', 'PATCH', 'site-settings', ['site.appearance.update'], { fields: ['siteName', 'siteIconUrl', 'loginBgUrl', 'newsUrl', 'mailUrl', 'colorTheme'], audit: true }),
   policy('notification-servers.read', 'GET', 'notification-servers', ['telegram.read']),
-  policy('notification-servers.update', 'PUT', 'notification-servers', [], { superOnly: true, fields: ['barkServer', 'notifymeServer', 'ntfyServer', 'siteUrl'], audit: true }),
+  policy('notification-servers.update', 'PUT', 'notification-servers', [], { superOnly: true, fields: ['barkServer', 'notifymeServer', 'ntfyServer', 'siteUrl', 'fullText'], audit: true }),
   policy('bridge.read', 'GET', 'instance-bridge', ['instance_bridge.read']),
   policy('bridge.create', 'POST', 'instance-bridge/invitations', ['instance_bridge.manage'], { scope: 'group', fields: ['channelId'], audit: true }),
   policy('bridge.accept', 'POST', 'instance-bridge/accept', ['instance_bridge.manage'], { scope: 'group', fields: ['channelId', 'invitation'], audit: true }),

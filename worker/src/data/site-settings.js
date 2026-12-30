@@ -98,12 +98,13 @@ const NOTIFY_SERVER_KEYS = {
 	notifymeServer: "notify_notifyme_server",
 	ntfyServer: "notify_ntfy_server",
 	siteUrl: "notify_site_url",
+	fullText: "notify_full_text",
 };
 
 export async function getNotificationServers(db) {
 	const { results } = await db
 		.prepare(
-			"SELECT setting_key, setting_value FROM site_settings WHERE setting_key IN ('notify_bark_server', 'notify_notifyme_server', 'notify_ntfy_server', 'notify_site_url')",
+			"SELECT setting_key, setting_value FROM site_settings WHERE setting_key IN ('notify_bark_server', 'notify_notifyme_server', 'notify_ntfy_server', 'notify_site_url', 'notify_full_text')",
 		)
 		.all();
 	const map = Object.fromEntries(
@@ -120,6 +121,9 @@ export async function getNotificationServers(db) {
 		// 推送链接（点通知打开的站点地址）：管理员在后台“推送通知”页配置；
 		// 留空表示未配置，发送时回退到本次请求的 origin，再没有就不带链接。
 		siteUrl: normalizeNotificationServerUrl(map.notify_site_url || ""),
+		// 发全文开关：管理员在后台“推送通知”页配置；默认关（只发 8 字预览），
+		// 开时各个人通道的通知正文用消息全文代替预览（没有可用链接时仍只发短预览）。
+		fullText: String(map.notify_full_text || "") === "1",
 	};
 }
 
@@ -142,7 +146,7 @@ export function normalizeNotificationServerUrl(value) {
 
 export async function updateNotificationServers(
 	db,
-	{ barkServer, notifymeServer, ntfyServer, siteUrl },
+	{ barkServer, notifymeServer, ntfyServer, siteUrl, fullText },
 ) {
 	const statements = [];
 	if (barkServer !== undefined) {
@@ -163,6 +167,11 @@ export async function updateNotificationServers(
 	if (siteUrl !== undefined) {
 		statements.push(
 			upsertSetting(db, NOTIFY_SERVER_KEYS.siteUrl, normalizeNotificationServerUrl(siteUrl)),
+		);
+	}
+	if (fullText !== undefined) {
+		statements.push(
+			upsertSetting(db, NOTIFY_SERVER_KEYS.fullText, fullText ? "1" : "0"),
 		);
 	}
 	if (statements.length) {

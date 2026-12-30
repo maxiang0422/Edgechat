@@ -9,7 +9,7 @@ import { isValidAesKey } from './crypto.js';
 const MASK = '******';
 export const NOTIFY_MASK = MASK;
 
-export const NOTIFY_CHANNELS = ['bark', 'notifyme', 'ntfy', 'webhook', 'telegram'];
+export const NOTIFY_CHANNELS = ['bark', 'notifyme', 'ntfy', 'telegram'];
 // 开关沿用 SkyChat 现有 Telegram 的约定：1 = 开，0 = 关（与 cloud-mail 的 0 = 开相反）。
 export const NOTIFY_STATUS = { OPEN: 1, CLOSE: 0 };
 
@@ -34,7 +34,6 @@ const SECRET_FIELDS = {
 	bark: ['key', 'encryptKey'],
 	notifyme: ['uuid', 'encryptKey'],
 	ntfy: ['token'],
-	webhook: ['secret'],
 	telegram: ['botToken']
 };
 
@@ -95,15 +94,6 @@ function isHttpUrl(value) {
 	try {
 		const url = new URL(value);
 		return url.protocol === 'http:' || url.protocol === 'https:';
-	} catch {
-		return false;
-	}
-}
-
-function isIpHost(value) {
-	try {
-		const host = new URL(value).hostname;
-		return /^\d+\.\d+\.\d+\.\d+$/.test(host) || host === 'localhost';
 	} catch {
 		return false;
 	}
@@ -173,24 +163,6 @@ export function validateChannelConfig(channel, config, enabled) {
 		}
 		if (enabled && !/^[A-Za-z0-9_-]{1,64}$/.test(normalized.topic)) {
 			throw new Error('ntfy topic 不正确，只能用字母、数字、- 和 _，且不要用能猜到的名字');
-		}
-		return normalized;
-	}
-
-	if (channel === 'webhook') {
-		const retry = Number(raw.retry);
-		const normalized = {
-			url: String(raw.url || '').trim(),
-			secret: String(raw.secret || ''),
-			retry: Number.isSafeInteger(retry) && retry >= 0 && retry <= 5 ? retry : 0
-		};
-		if (enabled) {
-			if (!normalized.url || !isHttpUrl(normalized.url)) {
-				throw new Error('Webhook 地址不正确');
-			}
-			if (isIpHost(normalized.url)) {
-				throw new Error('Webhook 不能使用 IP 地址，请填写域名');
-			}
 		}
 		return normalized;
 	}

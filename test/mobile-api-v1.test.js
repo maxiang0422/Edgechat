@@ -4,7 +4,7 @@ import test from 'node:test';
 import initSqlJs from 'sql.js';
 
 import worker from '../worker/src/index.js';
-import { hashPassword } from '../worker/src/auth.js';
+import { createSession, hashPassword } from '../worker/src/auth.js';
 import {
   getRoomSyncCursor,
   insertMessageIdempotent,
@@ -111,6 +111,72 @@ test('设备会话轮换 refresh token，注销后立即拒绝现有 access toke
   const stored = JSON.parse(await env.SESSIONS.get(second.accessToken));
   await revokeMobileDeviceSession(env, stored);
   assert.equal((await validateSession(env, second.accessToken)).ok, false);
+});
+
+test('改密码后设备 refresh token 仍可刷新，另一网页会话照旧失效', async () => {
+  const { database, env } = createEnvironment();
+  const { password, user } = await seedUser(database);
+  const device = {
+    installationId: crypto.randomUUID(),
+    name: 'Card device',
+    appVersion: '1.0.0'
+  };
+  const first = await createMobileDeviceSession(env, user, device);
+  const currentWeb = await createSession(env, {
+    id: user.id, username: user.username, display_name: 'Alice', is_super_admin: 0, session_version: 0,
+  });
+  const otherWeb = await createSession(env, {
+    id: user.id, username: user.username, display_name: 'Alice', is_super_admin: 0, session_version: 0,
+  });
+
+  const changed = await worker.fetch(new Request('https://chat.example/api/auth/change-password', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${currentWeb.token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ currentPassword: password, newPassword: 'new correct horse battery' }),
+  }), env);
+  assert.equal(changed.status, 200);
+  assert.deepEqual(await changed.json(), { ok: true });
+
+  // 卡片 refresh token 仍可刷新（轮换后旧 token 失效）。
+  const second = await refreshMobileDeviceSession(env, first.refreshToken, device.installationId);
+  assert.notEqual(second.refreshToken, first.refreshToken);
+  assert.equal((await validateSession(env, second.accessToken)).ok, true);
+
+  // 发起改密码的本网页会话仍有效，另一网页会话照旧失效。
+  assert.equal((await validateSession(env, currentWeb.token)).ok, true);
+  assert.equal((await validateSession(env, otherWeb.token)).ok, false);
+});
+
+test('管理员重置密码后设备 refresh token 仍可刷新，网页会话失效', async () => {
+  const { database, env } = createEnvironment();
+  const { user } = await seedUser(database, 'alice');
+  const adminSeed = await seedUser(database, 'admin');
+  database.run('UPDATE users SET is_super_admin = 1 WHERE id = ?', [adminSeed.user.id]);
+  const device = {
+    installationId: crypto.randomUUID(),
+    name: 'Card device',
+    appVersion: '1.0.0'
+  };
+  const first = await createMobileDeviceSession(env, user, device);
+  const web = await createSession(env, {
+    id: user.id, username: user.username, display_name: 'Alice', is_super_admin: 0, session_version: 0,
+  });
+  const admin = await createSession(env, {
+    id: adminSeed.user.id, username: 'admin', display_name: 'Admin', is_super_admin: 1, session_version: 0,
+  });
+
+  const reset = await worker.fetch(new Request(`https://chat.example/api/admin/users/${user.id}/reset-password`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${admin.token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ password: 'brand new password' }),
+  }), env);
+  assert.equal(reset.status, 200);
+  assert.deepEqual(await reset.json(), { ok: true });
+
+  const second = await refreshMobileDeviceSession(env, first.refreshToken, device.installationId);
+  assert.notEqual(second.refreshToken, first.refreshToken);
+  assert.equal((await validateSession(env, second.accessToken)).ok, true);
+  assert.equal((await validateSession(env, web.token)).ok, false);
 });
 
 test('实时票据绑定移动会话并且只能消费一次', async () => {

@@ -1,4 +1,4 @@
-// 个人推送通知（Bark / NotifyMe / ntfy / Webhook / Telegram）的发送与触发。
+// 个人推送通知（Bark / NotifyMe / ntfy / Telegram）的发送与触发。
 // 触发条件：私信全推、群聊仅 @（见 unread-projection.js 的调用处）。
 // 异步直发：调用方 projectUnreadMessage 本来就跑在 ChannelRoom 的 this.state.waitUntil
 // 里，不阻塞消息主流程；投递是即时的，内容直接取投影里已解密的原文，
@@ -54,13 +54,20 @@ function label(text) {
 	return String(text || 'SkyChat').replace(/[\r\n]/g, ' ').slice(0, 80);
 }
 
-export function buildNotificationContent({ kind, room, message, link }) {
+export function buildNotificationContent({ kind, room, message, link, fullText }) {
 	const senderName = message.sender?.displayName || message.sender?.username || '用户';
 	const roomName = kind === 'dm' ? senderName : (room.name || 'SkyChat');
 	const title = kind === 'dm' ? label(senderName) : `${label(roomName)} · ${label(senderName)}`;
 	const previewText = preview(message.content);
 	const hasAttachment = Boolean(message.attachment);
-	const body = `${previewText || '[无文字内容]'}${hasAttachment ? '\n[有附件，请在站内查看]' : ''}${link ? `\n打开 SkyChat 查看：${link}` : ''}`;
+	// 发全文开关（管理员在后台“推送通知”里开，默认关）：
+	// 开时正文用消息全文代替 8 字符预览；但全文只随回站链接一起发——
+	// 没有可用链接时仍只发短预览，避免正文外泄到无法回站查看的通知里。
+	const fullContent = String(message.content || '').trim();
+	const textPart = (fullText && link)
+		? (fullContent || '[无文字内容]')
+		: (previewText || '[无文字内容]');
+	const body = `${textPart}${hasAttachment ? '\n[有附件，请在站内查看]' : ''}${link ? `\n打开 SkyChat 查看：${link}` : ''}`;
 	return {
 		title,
 		body,
@@ -68,10 +75,6 @@ export function buildNotificationContent({ kind, room, message, link }) {
 		roomName,
 		preview: previewText,
 		link: link || '',
-		// Webhook 只含最小字段（发送者、房间、预览、链接），不含全文：
-		// 站内通知不推正文（只发 8 字符预览），Webhook 保持同一原则，
-		// 与 cloud-mail 全局 Webhook 含全文的做法不同。
-		webhook: { sender: senderName, room: roomName, preview: previewText, link: link || '' }
 	};
 }
 
@@ -194,39 +197,14 @@ export async function sendNtfy(config, title, body, url, server) {
 
 export async function sendTelegram(config, title, body) {
 	// 个人 Telegram 通道：用用户自己的 Bot 发给用户自己的 Chat ID，不走管理员 Bot。
-	// 正文就是各通道共用的“标题 + 8 字符预览”，带推送链接时正文末尾附“打开 SkyChat 查看：链接”。
+	// 正文就是各通道共用的“标题 + 正文”（默认 8 字符预览，管理员开“发全文”后为消息全文），
+	// 带推送链接时正文末尾附“打开 SkyChat 查看：链接”。
 	// Token 在 URL 路径里：失败时的错误只含响应状态和响应文本，不含 URL，不会外泄 Token。
 	await fetchJson(`https://api.telegram.org/bot${config.botToken}/sendMessage`, {
 		method: 'POST',
 		headers: { 'Content-Type': 'application/json' },
 		body: JSON.stringify({ chat_id: config.chatId, text: `${title}\n${body}` })
 	});
-}
-
-export async function sendWebhook(config, payload) {
-	const headers = { 'Content-Type': 'application/json' };
-	if (config.secret) {
-		headers.Authorization = config.secret;
-	}
-	const body = JSON.stringify(payload);
-	let lastError = '';
-	for (let attempt = 0; attempt <= config.retry; attempt++) {
-		try {
-			const res = await fetch(config.url, {
-				method: 'POST',
-				headers,
-				body,
-				signal: AbortSignal.timeout(FETCH_TIMEOUT_MS)
-			});
-			if (res.ok) {
-				return;
-			}
-			lastError = `status: ${res.status} response: ${(await res.text()).slice(0, 200)}`;
-		} catch (error) {
-			lastError = error instanceof Error ? error.message : String(error);
-		}
-	}
-	throw new Error(`Webhook 推送失败: ${lastError}`);
 }
 
 export async function sendOne(channel, config, content, servers = {}) {
@@ -243,10 +221,6 @@ export async function sendOne(channel, config, content, servers = {}) {
 	if (channel === 'ntfy') {
 		await sendNtfy(config, content.title, content.body, content.link,
 			pickServer(config.server, pickServer(servers.ntfyServer, NOTIFY_SERVER_DEFAULTS.ntfyServer)));
-		return;
-	}
-	if (channel === 'webhook') {
-		await sendWebhook(config, content.webhook);
 		return;
 	}
 	if (channel === 'telegram') {
@@ -266,7 +240,6 @@ export async function sendTestNotification(channel, config, servers = {}, fallba
 		roomName: '测试通知',
 		preview: preview(body),
 		link,
-		webhook: { sender: 'SkyChat', room: '测试通知', preview: preview(body), link }
 	}, servers);
 }
 
@@ -303,7 +276,8 @@ export async function notifyUserChannels(env, { userId, senderId, room, message,
 		kind,
 		room,
 		message,
-		link: resolveSiteLink({ siteUrl: servers.siteUrl, fallbackOrigin: origin, room })
+		link: resolveSiteLink({ siteUrl: servers.siteUrl, fallbackOrigin: origin, room }),
+		fullText: servers.fullText
 	});
 	await Promise.allSettled(results.map(async (row) => {
 		const channel = row.channel;

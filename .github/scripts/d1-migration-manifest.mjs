@@ -346,6 +346,20 @@ export const D1_MIGRATIONS = [
       "column:user_notification_channels.telegram_channel_marker",
     ],
   },
+  {
+    id: "2026-12-30-remove-webhook-channel",
+    file: "worker/migrations/2026-12-30-remove-webhook-channel.sql",
+    // 个人 Webhook 推送通道已于 2026-12-30 移除：先删 webhook 行，再重建表
+    // 把 channel CHECK 从 ('bark', 'notifyme', 'ntfy', 'webhook', 'telegram')
+    // 收窄为 ('bark', 'notifyme', 'ntfy', 'telegram')。CHECK 无法 ALTER，只能重建表。
+    // CHECK 本身不是规划器能识别的产物（表和列在新旧库都存在），因此登记一个
+    // 永不存在的标记产物 column:user_notification_channels.webhook_channel_removed_marker，
+    // 让规划器在未登记时执行本迁移；执行后由 ledger 登记，之后跳过。
+    // 本迁移排在 2026-12-29-user-notification-telegram-channel 之后（重建的是同一张表）。
+    artifacts: [
+      "column:user_notification_channels.webhook_channel_removed_marker",
+    ],
+  },
 ];
 
 // b3f6855 曾发布、0c13e8f 已撤回的迁移：仅识别历史 ledger，不要求新安装创建废弃表，也不删除旧数据。

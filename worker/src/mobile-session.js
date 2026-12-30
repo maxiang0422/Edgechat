@@ -4,7 +4,7 @@ import { isUserDisabled } from './user-status.js';
 import { randomToken } from './utils.js';
 
 export const MOBILE_ACCESS_TTL_SECONDS = 60 * 60;
-export const MOBILE_REFRESH_TTL_DAYS = 90;
+export const MOBILE_REFRESH_TTL_DAYS = 365;
 
 function toSqlTimestamp(date) {
   return date.toISOString().replace('T', ' ').replace(/\.\d{3}Z$/, '');

@@ -56,18 +56,25 @@ test("fresh schema is baselined in ledger without replaying migration SQL", asyn
     // user_notification_channels 的 CHECK 放宽没有可识别的产物，标记产物永不
     // 存在，因此重建迁移在新库也执行一次（空表重建，是空操作），之后由 ledger 登记。
     // 站点更名迁移同理：标记产物永不存在，新库种子值已是 SkyChat，执行是空操作。
+    // 移除 Webhook 通道迁移同理：标记产物永不存在，新库执行一次删行 + 重建
+    // （空表重建，是空操作），之后由 ledger 登记。
     [
       { id: "2026-12-29-remove-general-channel", action: "apply" },
       { id: "2026-12-29-remove-telegram-interop", action: "apply" },
       { id: "2026-12-29-rename-site-to-skychat", action: "apply" },
       { id: "2026-12-29-user-notification-telegram-channel", action: "apply" },
+      { id: "2026-12-30-remove-webhook-channel", action: "apply" },
     ],
   );
   assert.match(plan.sql, new RegExp(`CREATE TABLE IF NOT EXISTS ${D1_MIGRATION_LEDGER}`));
-  // 新库计划里唯一的 ALTER TABLE 是 CHECK 重建的表重命名，不得出现其它列变更。
+  // 新库计划里的 ALTER TABLE 只有 CHECK 重建的表重命名（Telegram 放宽与 Webhook
+  // 移除各一次），不得出现其它列变更。
   assert.deepEqual(
     plan.sql.match(/ALTER TABLE[^;]*/g),
-    ["ALTER TABLE user_notification_channels_new RENAME TO user_notification_channels"],
+    [
+      "ALTER TABLE user_notification_channels_new RENAME TO user_notification_channels",
+      "ALTER TABLE user_notification_channels_new RENAME TO user_notification_channels",
+    ],
   );
 });
 
@@ -119,6 +126,7 @@ test("full schema executes baseline migration plan into ledger and passes system
       { id: "2026-12-29-remove-telegram-interop", action: "apply" },
       { id: "2026-12-29-rename-site-to-skychat", action: "apply" },
       { id: "2026-12-29-user-notification-telegram-channel", action: "apply" },
+      { id: "2026-12-30-remove-webhook-channel", action: "apply" },
     ],
   );
   assert.deepEqual(plan.decisions.find(({ id }) => id === "2026-04-05-private-groups"), {

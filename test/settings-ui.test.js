@@ -20,7 +20,9 @@ test('个人设置页不再挂载 Telegram 通知组件，推送通知由 Notifi
 test('个人推送通知包含 Telegram 通道：Bot Token + Chat ID + 设置提示', () => {
   const component = readFrontend('components/settings/NotificationChannelsSettings.vue');
 
-  assert.match(component, /'bark', 'notifyme', 'ntfy', 'webhook', 'telegram'/);
+  assert.match(component, /'bark', 'notifyme', 'ntfy', 'telegram'/);
+  assert.doesNotMatch(component, /webhook/);
+  assert.doesNotMatch(component, /notifyWebhookHint|notifyUrl|notifySecret|notifyRetry/);
   assert.match(component, /telegram: 'Telegram'/);
   assert.match(component, /configOf\('telegram'\)\.botToken/);
   assert.match(component, /configOf\('telegram'\)\.chatId/);
@@ -57,4 +59,18 @@ test('管理员 Bot 的个人 Telegram 通知文案已下线', () => {
     }
   }
   assert.doesNotMatch(readFrontend('api.js'), /telegramNotifications|createTelegramNotificationLink|updateTelegramNotifications|disconnectTelegramNotifications/);
+});
+
+test('管理员推送通知页有发全文开关，文案在三种语言中完整', () => {
+  const panel = readFrontend('components/admin/NotificationServersPanel.vue');
+  assert.match(panel, /fullText: false/);
+  assert.match(panel, /v-model="servers\.fullText"/);
+  assert.match(panel, /t\('telegram\.notificationFullText'\)/);
+  assert.match(panel, /t\('telegram\.notificationFullTextHint'\)/);
+  for (const locale of [zhCN, zhTW, enUS]) {
+    assert.ok(locale['telegram.notificationFullText'], 'telegram.notificationFullText');
+    assert.match(locale['telegram.notificationFullTextHint'], /8/);
+  }
+  assert.equal(zhCN['telegram.notificationFullText'], '推送通知发全文');
+  assert.equal(enUS['telegram.notificationFullText'], 'Send full text in push notifications');
 });

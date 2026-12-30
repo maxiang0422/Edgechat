@@ -37,7 +37,6 @@ const channelNames: Record<string, string> = {
   bark: 'Bark',
   notifyme: 'NotifyMe',
   ntfy: 'ntfy',
-  webhook: 'Webhook',
   telegram: 'Telegram'
 };
 
@@ -138,7 +137,7 @@ onMounted(() => {
     </p>
 
     <template v-else>
-      <div v-for="name in ['bark', 'notifyme', 'ntfy', 'webhook', 'telegram']" :key="name" class="notify-channel">
+      <div v-for="name in ['bark', 'notifyme', 'ntfy', 'telegram']" :key="name" class="notify-channel">
         <div class="notify-channel__head">
           <strong>{{ channelNames[name] }}</strong>
           <label class="notify-switch">
@@ -214,24 +213,6 @@ onMounted(() => {
               </select>
             </label>
             <p class="notify-hint">{{ t('settings.notifyNtfyNoEncryption') }}</p>
-          </template>
-
-          <template v-else-if="name === 'webhook'">
-            <label class="notify-field">
-              <span>{{ t('settings.notifyUrl') }}</span>
-              <input v-model.trim="configOf('webhook').url" type="url" autocomplete="off" placeholder="https://example.com/skychat-hook" />
-            </label>
-            <label class="notify-field">
-              <span>{{ t('settings.notifySecret') }}</span>
-              <input v-model.trim="configOf('webhook').secret" type="password" autocomplete="off" />
-            </label>
-            <label class="notify-field">
-              <span>{{ t('settings.notifyRetry') }}</span>
-              <select v-model.number="configOf('webhook').retry">
-                <option v-for="count in [0, 1, 2, 3, 4, 5]" :key="count" :value="count">{{ count }}</option>
-              </select>
-            </label>
-            <p class="notify-hint">{{ t('settings.notifyWebhookHint') }}</p>
           </template>
 
           <template v-else-if="name === 'telegram'">

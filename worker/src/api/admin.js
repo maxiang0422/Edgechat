@@ -243,6 +243,15 @@ export function registerAdminRoutes(app) {
       .bind(hashed.hash, hashed.salt, userId)
       .run();
 
+    // 管理员重置密码同样不踢掉卡片：同步该用户全部未撤销设备会话的版本。
+    await c.env.DB.prepare(
+      `UPDATE device_sessions
+       SET session_version = (SELECT session_version FROM users WHERE id = ?)
+       WHERE user_id = ? AND revoked_at IS NULL`
+    )
+      .bind(userId, userId)
+      .run();
+
     return c.json({ ok: true });
   });
 
