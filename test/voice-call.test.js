@@ -113,7 +113,7 @@ function clientHarness(options = {}) {
   const peers = [];
   const errors = [];
   const track = { stopped: false, enabled: true, stop() { this.stopped = true; } };
-  const stream = { getTracks: () => [track], getAudioTracks: () => [track] };
+  const stream = { getTracks: () => [track], getAudioTracks: () => [track], getVideoTracks: () => [], addTrack() {}, removeTrack() {} };
   const api = { callConfig: async () => ({ turnAvailable: true }), callIce: async () => ({ iceServers: [{ urls: 'turn:relay' }] }), callAction: async (_id, body) => { actions.push(body); } };
   const createPeer = config => {
     const peer = { config, connectionState: 'new', remoteDescription: null, addTrack() {}, close() { this.closed = true; }, createOffer: async () => ({ type: 'offer', sdp: 'v=0' }), createAnswer: async () => ({ type: 'answer', sdp: 'v=0' }), async setLocalDescription(value) { this.localDescription = value; }, async setRemoteDescription(value) { this.remoteDescription = value; }, addIceCandidate: async () => {} };

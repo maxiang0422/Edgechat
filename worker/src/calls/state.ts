@@ -3,7 +3,7 @@ import { ApiError } from '../errors.js';
 
 export interface CallState {
   id: string; roomId: number; callerId: number; calleeId: number;
-  callerClient: string; calleeClient: string; mode: 'auto' | 'relay';
+  callerClient: string; calleeClient: string; mode: 'auto' | 'relay'; video: boolean;
   phase: 'ringing' | 'accepted'; revision: number; createdAt: number;
   callerSeen: number; calleeSeen: number;
 }
@@ -19,7 +19,7 @@ export function nextCallState(call: CallState | null, action: CallAction, userId
     if (!validCallMode(action.mode)) throw new ApiError('无效的连接方式', 400);
     if (call) throw new ApiError('对方正在通话', 409);
     return { id: action.callId, roomId, callerId: userId, calleeId: peerId,
-      callerClient: action.clientId, calleeClient: '', mode: action.mode,
+      callerClient: action.clientId, calleeClient: '', mode: action.mode, video: action.video === true,
       phase: 'ringing', revision: 0, createdAt: now, callerSeen: now, calleeSeen: now } satisfies CallState;
   }
   if (!call || call.id !== action.callId) throw new ApiError('通话已结束', 410);

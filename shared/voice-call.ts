@@ -1,6 +1,6 @@
 export type CallMode = 'auto' | 'relay';
 export interface CallAction {
-  type: string; callId: string; clientId: string; mode?: CallMode;
+  type: string; callId: string; clientId: string; mode?: CallMode; video?: boolean;
   revision?: number; sdp?: string;
   candidate?: { candidate: string; sdpMid?: string | null; sdpMLineIndex?: number | null; usernameFragment?: string | null };
 }

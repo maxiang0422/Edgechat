@@ -9,7 +9,8 @@ import { isCapacitorAndroid } from '../capacitor-platform.ts';
 
 export function useVoiceCall({ userId, error, notifyIncoming, shouldRing }) {
   const preferredMode = ref<CallMode>('auto');
-  const state = shallowRef<CallSnapshot>({ call: null, phase: 'idle', muted: false, route: '', needsPlay: false, duration: 0 });
+  const state = shallowRef<CallSnapshot>({ call: null, phase: 'idle', muted: false, route: '', needsPlay: false, duration: 0,
+    video: false, cameraOn: false, remoteVideo: false, canSwitchCamera: false, cameraSwitching: false });
   const mode = computed(() => state.value.call && ['connecting', 'connected'].includes(state.value.phase)
     ? state.value.call.mode : preferredMode.value);
   const ringer = createCallRinger();
@@ -36,11 +37,18 @@ export function useVoiceCall({ userId, error, notifyIncoming, shouldRing }) {
     if (!globalThis.RTCPeerConnection || !navigator.mediaDevices?.getUserMedia) { error.value = t('call.unsupported'); return; }
     void client.start(room, preferredMode.value);
   }
+  function startVideo(room) {
+    if (isDemoMode) { error.value = t('call.demoUnavailable'); return; }
+    if (!globalThis.RTCPeerConnection || !navigator.mediaDevices?.getUserMedia) { error.value = t('call.unsupported'); return; }
+    void client.start(room, preferredMode.value, { video: true });
+  }
   function receive(event) { if (!isCapacitorAndroid) void client.receive(event); }
   function changeMode(value: CallMode) {
     preferredMode.value = value;
     void client.switchMode(value);
   }
-  return { state, mode, start, receive, changeMode, accept: () => client.accept(preferredMode.value),
-    hangup: client.hangup, toggleMute: client.toggleMute, play: client.play };
+  return { state, mode, start, startVideo, receive, changeMode, accept: () => client.accept(preferredMode.value),
+    hangup: client.hangup, toggleMute: client.toggleMute, play: client.play,
+    toggleCamera: client.toggleCamera, switchCamera: client.switchCamera,
+    getLocalStream: client.getLocalStream, getRemoteStream: client.getRemoteStream };
 }

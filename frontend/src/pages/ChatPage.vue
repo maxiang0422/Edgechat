@@ -1,5 +1,5 @@
 <script setup>
-import { ArrowLeft, Ban, Bell, BellOff, ContactRound, Menu, MessageCircle, Phone, Settings, UsersRound } from '@lucide/vue';
+import { ArrowLeft, Ban, Bell, BellOff, ContactRound, Menu, MessageCircle, Phone, Settings, UsersRound, Video } from '@lucide/vue';
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import {
@@ -32,6 +32,7 @@ import { useUnreadInbox } from '../composables/useUnreadInbox.js';
 import { useUserBlock } from '../composables/useUserBlock.ts';
 import { useVoiceCall } from '../composables/useVoiceCall.ts';
 import VoiceCallBar from '../components/chat/VoiceCallBar.vue';
+import VideoCallOverlay from '../components/chat/VideoCallOverlay.vue';
 import { resolveMentionUserIds } from '../mentions.ts';
 import store from '../store.js';
 import api from '../api.js';
@@ -745,6 +746,7 @@ watch(
           </div>
           <div class="chat-header__actions">
             <div v-if="activeRoom.kind === 'dm' && !isCapacitorAndroid" class="chat-call-controls">
+              <button type="button" class="chat-header__button" :title="t('call.video')" :aria-label="t('call.video')" :disabled="Boolean(callState.call) || activeDmBlockedByMe" @click="voiceCall.startVideo(activeRoom)"><Video :size="19" aria-hidden="true" /></button>
               <button type="button" class="chat-header__button" :title="t('call.voice')" :aria-label="t('call.voice')" :disabled="Boolean(callState.call) || activeDmBlockedByMe" @click="voiceCall.start(activeRoom)"><Phone :size="19" aria-hidden="true" /></button>
               <select class="chat-call-mode" :value="callMode" :aria-label="t('call.mode')" :title="t('call.mode')" :disabled="['permission', 'calling'].includes(callState.phase)" @change="voiceCall.changeMode($event.target.value)">
                 <option value="auto">P2P</option><option value="relay">TURN</option>
@@ -916,7 +918,8 @@ watch(
       </aside>
     </div>
 
-    <VoiceCallBar :state="callState" @accept="voiceCall.accept" @hangup="voiceCall.hangup" @mute="voiceCall.toggleMute" @play="voiceCall.play" />
+    <VideoCallOverlay v-if="callState.call?.video" :state="callState" :get-local-stream="voiceCall.getLocalStream" :get-remote-stream="voiceCall.getRemoteStream" @accept="voiceCall.accept" @hangup="voiceCall.hangup" @mute="voiceCall.toggleMute" @toggle-camera="voiceCall.toggleCamera" @switch-camera="voiceCall.switchCamera" @play="voiceCall.play" />
+    <VoiceCallBar v-else :state="callState" @accept="voiceCall.accept" @hangup="voiceCall.hangup" @mute="voiceCall.toggleMute" @play="voiceCall.play" />
     <MobileNavigationDrawer
       v-if="visitedOverlays.has('mobileNavigation')"
       :show="showMobileNavigation"
