@@ -28,6 +28,47 @@ function mapAttachment(row) {
 	return attachment;
 }
 
+// 最近消息预览的类型：与前端 message-preview.js 的 messageAttachmentKind
+// 保持一致（语音 / 图片 / 视频 / 音频 / 其余附件按文件算）。
+export function lastMessagePreviewKind({ attachmentKind, attachmentType, attachmentKey }) {
+	if (!attachmentKey) return null;
+	if (attachmentKind === "voice") return "voice";
+	if (typeof attachmentType === "string" && attachmentType.startsWith("image/")) return "image";
+	if (typeof attachmentType === "string" && attachmentType.startsWith("video/")) return "video";
+	if (typeof attachmentType === "string" && attachmentType.startsWith("audio/")) return "audio";
+	return "file";
+}
+
+// 会话列表用的最近一条消息：文本取解密后的正文；正文为空时只有文件类附件
+// 才用文件名当文本（图片 / 视频 / 语音 / 音频走类型代称，由前端按 i18n 显示）。
+// row 是列表查询里 LEFT JOIN 出来的最新消息行；解密失败时返回空预览，
+// 不能让一条坏消息拖垮整个会话列表。
+export async function lastMessagePreview(env, row) {
+	if (row.last_message_id == null) return { text: null, kind: null };
+	const kind = lastMessagePreviewKind({
+		attachmentKind: row.last_message_attachment_kind,
+		attachmentType: row.last_message_attachment_type,
+		attachmentKey: row.last_message_attachment_key,
+	});
+	let text = "";
+	try {
+		text = await decryptMessageContent(env, row.last_message_content || "", {
+			channelId: Number(row.id),
+			senderId: Number(row.last_message_sender_id ?? 0),
+			senderContext:
+				row.last_message_sender_kind === "external"
+					? `${row.last_message_source || "edgechat"}:${row.last_message_external_sender_id || ""}`
+					: "",
+		});
+	} catch {
+		return { text: null, kind: null };
+	}
+	if (!String(text || "").trim() && kind === "file") {
+		text = row.last_message_attachment_name || "";
+	}
+	return { text: text || null, kind };
+}
+
 function mapReplyAttachment(row) {
 	if (!row.reply_attachment_key) return null;
 	const attachment = {

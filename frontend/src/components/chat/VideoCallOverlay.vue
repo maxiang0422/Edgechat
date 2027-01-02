@@ -161,10 +161,10 @@ function handleSwap() {
 .video-call-overlay__accept { background: #257d4e; }
 .video-call-overlay__reject { background: #bf3434; }
 .video-call-overlay__stage { position: relative; flex: 1; min-height: 0; background: #000; }
-.video-call-overlay__main { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #000; }
+.video-call-overlay__main { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
 .video-call-overlay__placeholder { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px; text-align: center; font-size: 14px; color: #9ca3af; }
 .video-call-overlay__self { position: absolute; top: 12px; left: 12px; width: 96px; aspect-ratio: 9 / 16; overflow: hidden; border-radius: 12px; background: #000; box-shadow: 0 0 0 1px #374151; }
-.video-call-overlay__self-video { width: 100%; height: 100%; object-fit: cover; }
+.video-call-overlay__self-video { width: 100%; height: 100%; object-fit: contain; }
 .video-call-overlay__hide-self { position: absolute; top: 4px; right: 4px; border: 0; border-radius: 999px; padding: 2px; display: grid; place-items: center; background: rgba(0, 0, 0, 0.6); color: #fff; cursor: pointer; }
 .video-call-overlay__controls { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; padding: 8px 12px 16px; }
 .video-call-overlay__pill { display: inline-flex; align-items: center; gap: 6px; border: 1px solid #374151; border-radius: 999px; padding: 6px 12px; background: rgba(17, 24, 39, 0.9); color: #d1d5db; font-size: 12px; cursor: pointer; }

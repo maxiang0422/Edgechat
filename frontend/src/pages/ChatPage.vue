@@ -22,6 +22,7 @@ import { useActiveRoom } from '../composables/useActiveRoom.js';
 import { useBrowserNotifications } from '../composables/useBrowserNotifications.js';
 import { useChatRoom } from '../composables/useChatRoom.js';
 import { useChatSidebar } from '../composables/useChatSidebar.js';
+import { messagePreviewParts } from '../message-preview.js';
 import { useChatViewport } from '../composables/useChatViewport.js';
 import { useConversationFlow } from '../composables/useConversationFlow.ts';
 import { useConversationCreation } from '../composables/useConversationCreation.js';
@@ -139,10 +140,13 @@ const {
 } = useUserBlock({ activeRoom, dms, error });
 
 function handleRoomActivity({ room, message }) {
+  const preview = messagePreviewParts(message);
   applyConversationActivity({
     kind: room.kind,
     roomId: room.id,
 	    lastMessageAt: message.createdAt,
+	    lastMessageText: preview.text,
+	    lastMessageKind: preview.kind,
 	    unreadCount: 0,
 	    mentionUnreadCount: 0
   });

@@ -1,4 +1,5 @@
 import api from "../api.js";
+import { messagePreviewParts } from "../message-preview.js";
 import { createRealtimeSession } from "../realtime-session.js";
 import { connectInboxSocket } from "../ws.js";
 
@@ -51,10 +52,15 @@ export function useUnreadInbox({
 				return;
 			}
 
+			const preview =
+				payload.contentPreview !== undefined
+					? messagePreviewParts({ content: payload.contentPreview, attachment: payload.attachment })
+					: null;
 			applyConversationActivity({
 				kind: payload.room.kind,
 				roomId: payload.room.id,
 				lastMessageAt: payload.createdAt,
+				...(preview ? { lastMessageText: preview.text, lastMessageKind: preview.kind } : {}),
 				unreadCount: payload.unreadCount,
 				mentionUnreadCount: payload.mentionUnreadCount,
 			});

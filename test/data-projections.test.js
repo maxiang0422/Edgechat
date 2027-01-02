@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
+import initSqlJs from "sql.js";
 
 import {
 	listAdminChannels,
@@ -7,7 +9,59 @@ import {
 	listVisibleChannels,
 } from "../worker/src/data/channels.js";
 import { listAdminDms, listUserDms } from "../worker/src/data/dm-queries.js";
-import { listMessages, mapMessage } from "../worker/src/data/messages.js";
+import { insertMessage, listMessages, mapMessage } from "../worker/src/data/messages.js";
+import { createD1Adapter } from "./support/d1.js";
+
+const SQL = await initSqlJs();
+
+function encodedKey() {
+	return Buffer.from(Uint8Array.from({ length: 32 }, (_, index) => index + 1)).toString("base64");
+}
+
+function createListEnvironment() {
+	const database = new SQL.Database();
+	database.exec(readFileSync(new URL("../worker/schema.sql", import.meta.url), "utf8"));
+	return {
+		database,
+		env: {
+			DB: createD1Adapter(database),
+			EDGECHAT_ENCRYPTION_KEYRING: JSON.stringify({
+				activeKeyId: "test-v1",
+				keys: { "test-v1": encodedKey() },
+			}),
+		},
+	};
+}
+
+function insertListUser(database, username, displayName = username) {
+	database.run(
+		"INSERT INTO users (username, display_name, password_hash, password_salt) VALUES (?, ?, 'hash', 'salt')",
+		[username, displayName],
+	);
+	return Number(database.exec("SELECT last_insert_rowid()")[0].values[0][0]);
+}
+
+function createListRoom(database, { kind, name, userIds, dmKey = null }) {
+	database.run(
+		"INSERT INTO channels (name, kind, dm_key, created_by) VALUES (?, ?, ?, ?)",
+		[name, kind, dmKey, userIds[0]],
+	);
+	const channelId = Number(database.exec("SELECT last_insert_rowid()")[0].values[0][0]);
+	for (const [index, userId] of userIds.entries()) {
+		database.run(
+			"INSERT INTO channel_members (channel_id, user_id, role) VALUES (?, ?, ?)",
+			[channelId, userId, index === 0 ? "owner" : "member"],
+		);
+	}
+	return channelId;
+}
+
+function insertUploadedListFile(database, objectKey, ownerUserId, contentType) {
+	database.run(
+		"INSERT INTO uploaded_files (object_key, owner_user_id, content_type) VALUES (?, ?, ?)",
+		[objectKey, ownerUserId, contentType],
+	);
+}
 import { getSiteSettings } from "../worker/src/data/site-settings.js";
 import { countUnreadMessages, listRoomMemberIds } from "../worker/src/data/unread.js";
 import { listAdminUsers } from "../worker/src/data/users.js";
@@ -68,6 +122,8 @@ test("可见频道查询复用单个身份绑定与合并关注 projection", asy
 		canManage: false,
 		memberCount: 3,
 		lastMessageAt: null,
+		lastMessageText: null,
+		lastMessageKind: null,
 		unreadCount: 2,
 		mentionUnreadCount: 1,
 	});
@@ -316,4 +372,100 @@ test("语音消息 projection 保留时长与压缩波形", () => {
 		durationMs: 8400,
 		waveform: [12, 45, 90],
 	});
+});
+
+test("会话列表最近消息预览：文本解密、附件类型、空会话回退", async () => {
+	const { database, env } = createListEnvironment();
+	const aliceId = insertListUser(database, "alice", "Alice");
+	const bobId = insertListUser(database, "bob", "Bob");
+	const carolId = insertListUser(database, "carol", "Carol");
+	const textDmId = createListRoom(database, {
+		kind: "dm",
+		name: "1:2",
+		dmKey: "1:2",
+		userIds: [aliceId, bobId],
+	});
+	const fileDmId = createListRoom(database, {
+		kind: "dm",
+		name: "1:3",
+		dmKey: "1:3",
+		userIds: [aliceId, carolId],
+	});
+	const emptyDmId = createListRoom(database, {
+		kind: "dm",
+		name: "2:3",
+		dmKey: "2:3",
+		userIds: [bobId, carolId],
+	});
+	const imageChannelId = createListRoom(database, {
+		kind: "public",
+		name: "general",
+		userIds: [aliceId, bobId],
+	});
+	const voiceChannelId = createListRoom(database, {
+		kind: "private",
+		name: "资料",
+		userIds: [aliceId, bobId],
+	});
+
+	await insertMessage(env, {
+		channelId: textDmId,
+		senderId: aliceId,
+		content: "晚上一起开黑吗",
+	});
+	insertUploadedListFile(database, "1/report.pdf", aliceId, "application/pdf");
+	await insertMessage(env, {
+		channelId: fileDmId,
+		senderId: aliceId,
+		content: "",
+		attachment: { key: "1/report.pdf", name: "报告.pdf", type: "application/pdf", size: 123 },
+	});
+	insertUploadedListFile(database, "1/pic.png", aliceId, "image/png");
+	await insertMessage(env, {
+		channelId: imageChannelId,
+		senderId: aliceId,
+		content: "",
+		attachment: { key: "1/pic.png", name: "pic.png", type: "image/png", size: 123 },
+	});
+	insertUploadedListFile(database, "2/voice.ogg", bobId, "audio/ogg");
+	await insertMessage(env, {
+		channelId: voiceChannelId,
+		senderId: bobId,
+		content: "",
+		attachment: {
+			key: "2/voice.ogg",
+			name: "voice.ogg",
+			type: "audio/ogg",
+			size: 100,
+			kind: "voice",
+			durationMs: 5000,
+			waveform: [0.1],
+		},
+	});
+
+	const dms = await listUserDms(env.DB, bobId, env);
+	const textDm = dms.find((dm) => dm.id === textDmId);
+	assert.equal(textDm.lastMessageText, "晚上一起开黑吗");
+	assert.equal(textDm.lastMessageKind, null);
+	const carolDms = await listUserDms(env.DB, carolId, env);
+	const fileDmForCarol = carolDms.find((dm) => dm.id === fileDmId);
+	assert.equal(fileDmForCarol.lastMessageText, "报告.pdf");
+	assert.equal(fileDmForCarol.lastMessageKind, "file");
+	const emptyDm = dms.find((dm) => dm.id === emptyDmId);
+	assert.equal(emptyDm.lastMessageAt, null);
+	assert.equal(emptyDm.lastMessageText, null);
+	assert.equal(emptyDm.lastMessageKind, null);
+
+	const channels = await listVisibleChannels(env.DB, bobId, env);
+	const imageChannel = channels.find((channel) => channel.id === imageChannelId);
+	assert.equal(imageChannel.lastMessageText, null);
+	assert.equal(imageChannel.lastMessageKind, "image");
+	const voiceChannel = channels.find((channel) => channel.id === voiceChannelId);
+	assert.equal(voiceChannel.lastMessageText, null);
+	assert.equal(voiceChannel.lastMessageKind, "voice");
+
+	// 不传 env 时不解密，字段仍在、值为 null，形状稳定。
+	const dmsNoEnv = await listUserDms(env.DB, bobId);
+	assert.equal(dmsNoEnv.find((dm) => dm.id === textDmId).lastMessageText, null);
+	assert.equal(dmsNoEnv.find((dm) => dm.id === textDmId).lastMessageKind, null);
 });

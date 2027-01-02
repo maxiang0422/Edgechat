@@ -316,6 +316,11 @@ test('chat header puts the video button before the voice button and wires the ov
   // narrow (mobile) screens and the usual landscape tile on desktop.
   assert.ok(overlay.includes('aspect-ratio: 9 / 16'));
   assert.ok(overlay.includes('aspect-ratio: 16 / 9'));
+  // A portrait remote stream must never be cropped into a landscape tile:
+  // both video elements use contain, so the picture is letterboxed whole.
+  assert.ok(overlay.includes('.video-call-overlay__main { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain;'));
+  assert.ok(overlay.includes('.video-call-overlay__self-video { width: 100%; height: 100%; object-fit: contain; }'));
+  assert.ok(!overlay.includes('object-fit: cover'));
   assert.ok(overlay.includes('data-testid="video-call-switch-camera"'));
   assert.ok(overlay.includes('requestPictureInPicture'));
   assert.ok(overlay.includes('data-testid="video-call-hide-self"'));

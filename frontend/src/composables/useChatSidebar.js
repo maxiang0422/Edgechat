@@ -1,6 +1,7 @@
 import { computed, ref } from "vue";
 import api from "../api.js";
 import { compareLocalized, formatDate, t } from "../i18n.js";
+import { messagePreviewText } from "../message-preview.js";
 
 function formatListTime(value) {
 	if (!value) {
@@ -38,7 +39,9 @@ export function useChatSidebar({ applyActiveChannel, selectDm, sidebarApi = api 
 			id: dm.id,
 			kind: "dm",
 			title: dm.otherUser.displayName,
-				subtitle: t('chat.contact', { username: dm.otherUser.username }),
+				subtitle:
+					messagePreviewText({ content: dm.lastMessageText, kind: dm.lastMessageKind }) ||
+					t('chat.contact', { username: dm.otherUser.username }),
 			avatarUrl: dm.otherUser.avatarUrl,
 				fallback: dm.otherUser.displayName,
 				lastMessageAt: dm.lastMessageAt || "",
@@ -53,9 +56,10 @@ export function useChatSidebar({ applyActiveChannel, selectDm, sidebarApi = api 
 			.map((channel) =>
 				mapChannelItem(
 					channel,
-					t('chat.owner', {
-						name: channel.ownerDisplayName || t('common.unknown'),
-					}),
+					messagePreviewText({ content: channel.lastMessageText, kind: channel.lastMessageKind }) ||
+						t('chat.owner', {
+							name: channel.ownerDisplayName || t('common.unknown'),
+						}),
 				),
 			);
 
@@ -101,6 +105,8 @@ export function useChatSidebar({ applyActiveChannel, selectDm, sidebarApi = api 
 		kind,
 		roomId,
 		lastMessageAt,
+		lastMessageText,
+		lastMessageKind,
 			unreadCount,
 			mentionUnreadCount,
 		}) {
@@ -109,13 +115,25 @@ export function useChatSidebar({ applyActiveChannel, selectDm, sidebarApi = api 
 			return;
 		}
 
+		// 预览文本跟时间戳走同一道新旧判断：只有这条消息比已存的更新时
+		// 才覆盖，避免乱序到达的旧消息把新预览顶掉。
+		let isNewer = true;
 		if (lastMessageAt) {
 			const currentTime = source.lastMessageAt
 				? new Date(source.lastMessageAt).getTime()
 				: 0;
 			const nextTime = new Date(lastMessageAt).getTime();
-			if (!currentTime || nextTime >= currentTime) {
+			isNewer = !currentTime || nextTime >= currentTime;
+			if (isNewer) {
 				source.lastMessageAt = lastMessageAt;
+			}
+		}
+		if (isNewer) {
+			if (lastMessageText !== undefined) {
+				source.lastMessageText = lastMessageText;
+			}
+			if (lastMessageKind !== undefined) {
+				source.lastMessageKind = lastMessageKind;
 			}
 		}
 

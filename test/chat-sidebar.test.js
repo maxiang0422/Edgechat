@@ -107,3 +107,103 @@ test("未加入公开群确认加入后才进入普通会话列表", async () =>
 		["public:8"],
 	);
 });
+
+test("会话列表显示最近消息文本，没有消息时回退固定文案", () => {
+	const sidebar = useChatSidebar({
+		applyActiveChannel() {},
+		selectDm() {},
+	});
+	sidebar.dms.value = [
+		{
+			id: 3,
+			kind: "dm",
+			otherUser: { username: "alice", displayName: "Alice", avatarUrl: "" },
+			lastMessageAt: "2026-07-28T12:00:00.000Z",
+			lastMessageText: "晚上一起开黑吗",
+			lastMessageKind: null,
+		},
+		{
+			id: 4,
+			kind: "dm",
+			otherUser: { username: "bob", displayName: "Bob", avatarUrl: "" },
+			lastMessageAt: "2026-07-28T11:00:00.000Z",
+			lastMessageText: "",
+			lastMessageKind: "image",
+		},
+		{
+			id: 5,
+			kind: "dm",
+			otherUser: { username: "carol", displayName: "Carol", avatarUrl: "" },
+			lastMessageAt: "2026-07-28T10:00:00.000Z",
+		},
+	];
+	sidebar.channels.value = [
+		{
+			id: 1,
+			name: "Team",
+			kind: "private",
+			isMember: true,
+			ownerDisplayName: "Alice",
+			lastMessageAt: "2026-07-28T09:00:00.000Z",
+			lastMessageText: "",
+			lastMessageKind: "voice",
+		},
+	];
+
+	const items = sidebar.conversationItems.value;
+	assert.equal(items.find((item) => item.key === "dm:3").subtitle, "晚上一起开黑吗");
+	assert.equal(items.find((item) => item.key === "dm:4").subtitle, "图片");
+	assert.equal(items.find((item) => item.key === "dm:5").subtitle, "联系人 @carol");
+	assert.equal(items.find((item) => item.key === "private:1").subtitle, "语音消息");
+});
+
+test("收到新消息更新列表预览，旧消息不覆盖新预览", () => {
+	const sidebar = useChatSidebar({
+		applyActiveChannel() {},
+		selectDm() {},
+	});
+	sidebar.dms.value = [
+		{
+			id: 3,
+			kind: "dm",
+			otherUser: { username: "alice", displayName: "Alice", avatarUrl: "" },
+			lastMessageAt: "2026-07-28T12:00:00.000Z",
+			lastMessageText: "旧的",
+			lastMessageKind: null,
+		},
+	];
+	const subtitle = () =>
+		sidebar.conversationItems.value.find((item) => item.key === "dm:3").subtitle;
+
+	sidebar.applyConversationActivity({
+		kind: "dm",
+		roomId: 3,
+		lastMessageAt: "2026-07-28T12:01:00.000Z",
+		lastMessageText: "新的",
+		lastMessageKind: null,
+		unreadCount: 1,
+	});
+	assert.equal(subtitle(), "新的");
+
+	// 乱序到达的旧消息只更新未读数，不顶掉新预览。
+	sidebar.applyConversationActivity({
+		kind: "dm",
+		roomId: 3,
+		lastMessageAt: "2026-07-28T11:00:00.000Z",
+		lastMessageText: "更旧的",
+		lastMessageKind: null,
+		unreadCount: 2,
+	});
+	assert.equal(subtitle(), "新的");
+	assert.equal(sidebar.dms.value[0].unreadCount, 2);
+
+	// 只有附件的新消息：正文为空，按类型显示代称。
+	sidebar.applyConversationActivity({
+		kind: "dm",
+		roomId: 3,
+		lastMessageAt: "2026-07-28T12:02:00.000Z",
+		lastMessageText: "",
+		lastMessageKind: "image",
+	});
+	assert.equal(subtitle(), "图片");
+});

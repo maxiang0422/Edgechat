@@ -137,3 +137,26 @@ test("页面失焦时保留未读并只触发系统通知", () => {
 	assert.deepEqual(hiddenActiveRoom.inAppNotifications, []);
 	assert.deepEqual(hiddenActiveRoom.read, []);
 });
+
+test("非当前会话的新消息把预览文本和附件类型带给会话列表", () => {
+	const harness = createInboxHarness({
+		activeRoom: ref({ kind: "dm", id: 9 }),
+		pageActive: true,
+	});
+	harness.emit({ ...messagePayload, contentPreview: "晚上一起开黑吗" });
+	assert.equal(harness.activity[0].lastMessageText, "晚上一起开黑吗");
+	assert.equal(harness.activity[0].lastMessageKind, null);
+
+	harness.emit({
+		...messagePayload,
+		contentPreview: "",
+		attachment: { kind: null, type: "image/png", name: "pic.png" },
+	});
+	assert.equal(harness.activity[1].lastMessageText, "");
+	assert.equal(harness.activity[1].lastMessageKind, "image");
+
+	// 老 payload 没有预览字段时不带预览键，不把已有预览顶成空。
+	harness.emit(messagePayload);
+	assert.equal("lastMessageText" in harness.activity[2], false);
+	assert.equal("lastMessageKind" in harness.activity[2], false);
+});

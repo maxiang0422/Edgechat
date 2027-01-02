@@ -1,9 +1,10 @@
 import { publicFileUrl } from "../utils.js";
 import { isUserDisabled } from "../user-status.js";
 import { conversationUnreadCte } from "./conversation-unread.ts";
+import { lastMessagePreview } from "./messages.js";
 
-function mapVisibleChannel(row) {
-	return {
+async function mapVisibleChannel(row, env) {
+	const channel = {
 		id: Number(row.id),
 		name: row.name,
 		description: row.description,
@@ -16,9 +17,17 @@ function mapVisibleChannel(row) {
 		canManage: Boolean(Number(row.can_manage)),
 		memberCount: Number(row.member_count || 0),
 		lastMessageAt: row.last_message_at || null,
+		lastMessageText: null,
+		lastMessageKind: null,
 		unreadCount: Number(row.unread_count || 0),
 			mentionUnreadCount: Number(row.attention_unread_count || 0),
 	};
+	if (env) {
+		const preview = await lastMessagePreview(env, row);
+		channel.lastMessageText = preview.text;
+		channel.lastMessageKind = preview.kind;
+	}
+	return channel;
 }
 
 function mapAdminChannel(row, includeAvatar) {
@@ -39,7 +48,7 @@ function mapAdminChannel(row, includeAvatar) {
 	return channel;
 }
 
-export async function listVisibleChannels(db, userId) {
+export async function listVisibleChannels(db, userId, env) {
 	const { results } = await db
 		.prepare(
 			`${conversationUnreadCte("group")}
@@ -50,19 +59,34 @@ export async function listVisibleChannels(db, userId) {
 			        COALESCE(me.role = 'owner', 0) AS can_manage,
 			        (SELECT COUNT(*) FROM channel_members cm WHERE cm.channel_id = c.id) AS member_count,
 			        (SELECT MAX(m.created_at) FROM messages m WHERE m.channel_id = c.id AND m.deleted_at IS NULL) AS last_message_at,
+			        lm.id AS last_message_id,
+			        lm.content AS last_message_content,
+			        lm.sender_id AS last_message_sender_id,
+			        lm.sender_kind AS last_message_sender_kind,
+			        lm.external_sender_id AS last_message_external_sender_id,
+			        lm.source AS last_message_source,
+			        lm.attachment_key AS last_message_attachment_key,
+			        lm.attachment_kind AS last_message_attachment_kind,
+			        lm.attachment_type AS last_message_attachment_type,
+			        lm.attachment_name AS last_message_attachment_name,
 			        COALESCE(unread.unread_count, 0) AS unread_count,
 			        COALESCE(unread.attention_unread_count, 0) AS attention_unread_count
 			 FROM viewer CROSS JOIN channels c
 			 LEFT JOIN users owner ON owner.id = c.created_by
 			 LEFT JOIN channel_members me ON me.channel_id = c.id AND me.user_id = viewer.user_id
 			 LEFT JOIN unread ON unread.channel_id = c.id
+			 LEFT JOIN messages lm ON lm.id = (
+			   SELECT m.id FROM messages m
+			   WHERE m.channel_id = c.id AND m.deleted_at IS NULL
+			   ORDER BY m.created_at DESC, m.id DESC LIMIT 1
+			 )
 			 WHERE c.kind IN ('public', 'private') AND c.deleted_at IS NULL
 			   AND (c.kind = 'public' OR me.user_id IS NOT NULL)
 			 ORDER BY CASE c.kind WHEN 'public' THEN 0 ELSE 1 END, c.name ASC`,
 		)
 		.bind(Number(userId))
 		.all();
-	return results.map(mapVisibleChannel);
+	return Promise.all(results.map((row) => mapVisibleChannel(row, env)));
 }
 
 export async function listAdminChannels(db, { includeAvatar = true } = {}) {

@@ -48,6 +48,16 @@ export function createUnreadProjection({
 				mentionsMe,
 				replyToMe,
 				contentPreview: String(message.content || "").slice(0, 160),
+				// 列表最近消息预览需要附件类型（无正文时显示“图片 / 语音消息”这类代称）。
+				...(message.attachment
+					? {
+							attachment: {
+								kind: message.attachment.kind || null,
+								type: message.attachment.type || null,
+								name: message.attachment.name || null,
+							},
+						}
+					: {}),
 				sender: message.sender,
 			});
 		} catch (error) {

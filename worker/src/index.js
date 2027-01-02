@@ -275,8 +275,8 @@ app.get('/api/bootstrap', async (c) => {
   // 初始化只读：不再自动把用户加入任何群组；users 字段只含好友。
   const [users, channels, dms] = await Promise.all([
     listFriends(c.env.DB, session.userId),
-    listVisibleChannels(c.env.DB, session.userId),
-    listUserDms(c.env.DB, session.userId)
+    listVisibleChannels(c.env.DB, session.userId, c.env),
+    listUserDms(c.env.DB, session.userId, c.env)
   ]);
 
   return c.json({ users, channels, dms });
