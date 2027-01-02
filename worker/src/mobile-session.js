@@ -3,7 +3,9 @@ import { ApiError } from './errors.js';
 import { isUserDisabled } from './user-status.js';
 import { randomToken } from './utils.js';
 
-export const MOBILE_ACCESS_TTL_SECONDS = 60 * 60;
+// 卡片/移动端 access token 有效期 30 天，和 skymail 的登录记录一致（之前是 1 小时，
+// 卡片得每小时刷新一次）。refresh token 仍是 365 天轮换，正常使用不会掉线。
+export const MOBILE_ACCESS_TTL_SECONDS = 30 * 24 * 60 * 60;
 export const MOBILE_REFRESH_TTL_DAYS = 365;
 
 function toSqlTimestamp(date) {
